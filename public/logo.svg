@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082" />
+      <stop offset="50%" stop-color="#FFB300" />
+      <stop offset="100%" stop-color="#FF8F00" />
+    </linearGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f4f7f4" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Ring -->
+  <circle cx="100" cy="100" r="96" fill="#133827" stroke="url(#goldGrad)" stroke-width="4" />
+  <circle cx="100" cy="100" r="88" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="3,2" />
+
+  <!-- Inner Circle -->
+  <circle cx="100" cy="100" r="76" fill="#1a4733" stroke="url(#goldGrad)" stroke-width="2" />
+
+  <!-- Cogwheel / Technical Gear Background -->
+  <g fill="#245a42" opacity="0.6">
+    <circle cx="100" cy="95" r="42" />
+  </g>
+
+  <!-- Center Shield -->
+  <path d="M100 50 Q128 50 134 72 Q134 112 100 132 Q66 112 66 72 Q72 50 100 50 Z" 
+        fill="url(#shieldGrad)" stroke="url(#goldGrad)" stroke-width="2.5" />
+
+  <!-- Sun Rays behind Torch inside shield -->
+  <circle cx="100" cy="78" r="18" fill="#FFF8E1" />
+  <path d="M100 62 L100 56 M89 67 L84 63 M111 67 L116 63" stroke="#FFB300" stroke-width="2" stroke-linecap="round" />
+
+  <!-- Open Book -->
+  <path d="M100 105 Q115 95 126 98 L126 112 Q115 109 100 118 Q85 109 74 112 L74 98 Q85 95 100 105 Z" 
+        fill="#ffffff" stroke="#133827" stroke-width="2" />
+  <line x1="100" y1="105" x2="100" y2="118" stroke="#133827" stroke-width="2" />
+  <!-- Book page lines -->
+  <line x1="80" y1="104" x2="94" y2="101" stroke="#8fa397" stroke-width="1" />
+  <line x1="80" y1="108" x2="94" y2="105" stroke="#8fa397" stroke-width="1" />
+  <line x1="106" y1="101" x2="120" y2="104" stroke="#8fa397" stroke-width="1" />
+  <line x1="106" y1="105" x2="120" y2="108" stroke="#8fa397" stroke-width="1" />
+
+  <!-- Torch of Knowledge & Technology -->
+  <!-- Torch Handle -->
+  <path d="M97 86 L103 86 L101 103 L99 103 Z" fill="url(#goldGrad)" stroke="#B78103" stroke-width="0.8" />
+  <path d="M94 85 Q100 83 106 85 L104 88 L96 88 Z" fill="url(#goldGrad)" />
+  <!-- Flame -->
+  <path d="M100 66 C105 72 106 77 102 81 C98 83 95 79 97 76 C94 79 93 83 96 85 C91 82 91 75 97 70 C97 68 99 66 100 66 Z" 
+        fill="#E53935" />
+  <path d="M100 70 C102 73 102 76 101 78 C99 79 97 77 98 75 C97 77 96 79 98 81 C95 79 95 75 98 72 Z" 
+        fill="#FFD54F" />
+
+  <!-- Laurel Wreath Leaves on Sides -->
+  <g fill="url(#goldGrad)" stroke="#B78103" stroke-width="0.5">
+    <ellipse cx="60" cy="85" rx="5" ry="2.5" transform="rotate(-30 60 85)" />
+    <ellipse cx="58" cy="98" rx="5" ry="2.5" transform="rotate(-15 58 98)" />
+    <ellipse cx="61" cy="111" rx="5" ry="2.5" transform="rotate(10 61 111)" />
+    <ellipse cx="69" cy="122" rx="5" ry="2.5" transform="rotate(35 69 122)" />
+
+    <ellipse cx="140" cy="85" rx="5" ry="2.5" transform="rotate(30 140 85)" />
+    <ellipse cx="142" cy="98" rx="5" ry="2.5" transform="rotate(15 142 98)" />
+    <ellipse cx="139" cy="111" rx="5" ry="2.5" transform="rotate(-10 139 111)" />
+    <ellipse cx="131" cy="122" rx="5" ry="2.5" transform="rotate(-35 131 122)" />
+  </g>
+
+  <!-- Ribbon at bottom -->
+  <path d="M48 140 Q100 152 152 140 L158 152 Q100 166 42 152 Z" fill="#ffffff" stroke="url(#goldGrad)" stroke-width="1.5" />
+  <text x="100" y="152" font-family="'Segoe UI', Roboto, sans-serif" font-size="7" font-weight="bold" fill="#133827" text-anchor="middle" letter-spacing="0.5">
+    EDUCATION TRANSFORMS SOCIETY
+  </text>
+
+  <!-- Stars -->
+  <polygon points="100,20 102,25 107,25 103,28 105,33 100,30 95,33 97,28 93,25 98,25" fill="#FFD54F" />
+  <polygon points="76,28 78,32 82,32 79,35 80,39 76,37 72,39 74,35 71,32 75,32" fill="#FFD54F" />
+  <polygon points="124,28 126,32 130,32 127,35 128,39 124,37 120,39 122,35 119,32 123,32" fill="#FFD54F" />
+
+  <!-- Top / Bottom Arc School Names -->
+  <path id="topArc" d="M30 100 A70 70 0 0 1 170 100" fill="none" />
+  <text fill="#ffffff" font-family="'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="bold" letter-spacing="1">
+    <textPath href="#topArc" startOffset="50%" text-anchor="middle">
+      JUBALAND TECHNICAL SECONDARY
+    </textPath>
+  </text>
+
+  <path id="bottomArc" d="M165 110 A70 70 0 0 1 35 110" fill="none" />
+  <text fill="#A3C9B4" font-family="'Segoe UI', Roboto, sans-serif" font-size="8" font-weight="600" letter-spacing="1">
+    <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">
+      KISMAYO · SOMALIA
+    </textPath>
+  </text>
+</svg>
+

@@ -1,0 +1,13 @@
+{
+  "name": "jubaland-attendance",
+  "version": "1.0.0",
+  "description": "Student Attendance Web App for JUBALAND TECHNICAL SECONDARY SCHOOL",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["attendance", "jubaland", "school", "education"],
+  "author": "Jubaland Technical Secondary School",
+  "license": "ISC"
+}

@@ -1,0 +1,1735 @@
+{
+  "departments": [
+    {
+      "id": "energy",
+      "name": "Renewable Energy Department",
+      "nameSomali": "Waaxda Tamarta La Cusboonaysiin Karo",
+      "head": "Eng. Hassan Aden Shire",
+      "adminUsername": "admin.energy",
+      "adminPassword": "password123",
+      "icon": "⚡",
+      "themeColor": "#0284c7",
+      "description": "Solar PV installations, Wind energy, Power grids & Electrical technology"
+    },
+    {
+      "id": "agri",
+      "name": "Agriculture Department",
+      "nameSomali": "Waaxda Beeraha & Tiknoolajiyada Beeraha",
+      "head": "Dr. Maryan Abdi Warsame",
+      "adminUsername": "admin.agri",
+      "adminPassword": "password123",
+      "icon": "🌱",
+      "themeColor": "#16a34a",
+      "description": "Modern irrigation, Agronomy, Soil science, Greenhouse farming & Agribusiness"
+    }
+  ],
+  "classes": [
+    {
+      "id": "RE-F1",
+      "departmentId": "energy",
+      "departmentName": "Renewable Energy",
+      "name": "Form 1",
+      "studentsCount": 6,
+      "formMaster": "Saed Abdi Mohamed",
+      "room": "Energy Lab 1"
+    },
+    {
+      "id": "RE-L2",
+      "departmentId": "energy",
+      "departmentName": "Renewable Energy",
+      "name": "Level 2",
+      "studentsCount": 6,
+      "formMaster": "Jibril Mohamed Sheikh",
+      "room": "Workshop 2"
+    },
+    {
+      "id": "RE-L3",
+      "departmentId": "energy",
+      "departmentName": "Renewable Energy",
+      "name": "Level 3",
+      "studentsCount": 5,
+      "formMaster": "None",
+      "room": "Power Systems Lab"
+    },
+    {
+      "id": "RE-L4",
+      "departmentId": "energy",
+      "departmentName": "Renewable Energy",
+      "name": "Level 4",
+      "studentsCount": 4,
+      "formMaster": "None",
+      "room": "Turbine Tech Hub"
+    },
+    {
+      "id": "AG-F1",
+      "departmentId": "agri",
+      "departmentName": "Agriculture",
+      "name": "Form 1",
+      "studentsCount": 1,
+      "formMaster": "Ali Gama",
+      "room": "Agronomy Lab"
+    },
+    {
+      "id": "AG-L2",
+      "departmentId": "agri",
+      "departmentName": "Agriculture",
+      "name": "Level 2",
+      "studentsCount": 0,
+      "formMaster": "Abdirizak madey",
+      "room": "Demonstration Field"
+    },
+    {
+      "id": "AG-L3",
+      "departmentId": "agri",
+      "departmentName": "Agriculture",
+      "name": "Level 3",
+      "studentsCount": 0,
+      "formMaster": "None",
+      "room": "Greenhouse Complex"
+    },
+    {
+      "id": "AG-L4",
+      "departmentId": "agri",
+      "departmentName": "Agriculture",
+      "name": "Level 4",
+      "studentsCount": 0,
+      "formMaster": "None",
+      "room": "Irrigation & Soil Lab"
+    }
+  ],
+  "teachers": [
+    {
+      "id": "T01",
+      "username": "jibril",
+      "password": "password123",
+      "departmentId": "energy",
+      "name": "Jibril Mohamed Sheikh",
+      "subject": "Electrical Systems & Solar",
+      "formMasterOf": "Level 2",
+      "phone": "+252 61 545 0101",
+      "email": "jibril@jubalandtech.edu.so",
+      "status": "Active",
+      "attendanceSubmittedToday": 1,
+      "lastActive": "10 minutes ago"
+    },
+    {
+      "id": "T02",
+      "username": "saed",
+      "password": "password123",
+      "departmentId": "energy",
+      "name": "Saed Abdi Mohamed",
+      "subject": "Solar PV Installation",
+      "formMasterOf": "Form 1",
+      "phone": "+252 61 839 2011",
+      "email": "saed.abdi@jubalandtech.edu.so",
+      "status": "Active",
+      "attendanceSubmittedToday": 2,
+      "lastActive": "30 minutes ago"
+    },
+    {
+      "id": "T03",
+      "username": "ali",
+      "password": "password123",
+      "departmentId": "agri",
+      "name": "Ali Gama",
+      "subject": "soil science",
+      "formMasterOf": "Form 1",
+      "phone": "+252 61 720 9182",
+      "email": "abdullahi@jubalandtech.edu.so",
+      "status": "Active",
+      "attendanceSubmittedToday": 1,
+      "lastActive": "1 hour ago"
+    },
+    {
+      "id": "T04",
+      "username": "abdirizak",
+      "password": "password123",
+      "departmentId": "agri",
+      "name": "Abdirizak madey",
+      "subject": "Crop Production & Greenhouse",
+      "formMasterOf": "Level 2",
+      "phone": "+252 61 930 1827",
+      "email": "xawo.aden@jubalandtech.edu.so",
+      "status": "Active",
+      "attendanceSubmittedToday": 2,
+      "lastActive": "45 minutes ago"
+    }
+  ],
+  "students": {
+    "RE-F1": [
+      {
+        "id": 101,
+        "departmentId": "energy",
+        "name": "aaliyo ahmed mohamed",
+        "emis": "jubaland-101",
+        "gender": "Female",
+        "guardian": "ahmed mohamed",
+        "phone": "615482910",
+        "class": "Form 1",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-101",
+            "class": "Form 1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "ahmed mohamed",
+              "phone": "615482910"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-101",
+            "class": "Form 1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 102,
+        "departmentId": "energy",
+        "name": "abdifatax ahmed yacqub",
+        "emis": "jubaland-102",
+        "gender": "Male",
+        "guardian": "ahmed yacqub",
+        "phone": "618392014",
+        "class": "Form 1",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-102",
+            "class": "Form 1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "ahmed yacqub",
+              "phone": "618392014"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-102",
+            "class": "Form 1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 103,
+        "departmentId": "energy",
+        "name": "amin abdiwali hassan",
+        "emis": "jubaland-103",
+        "gender": "Male",
+        "guardian": "abdiwali hassan",
+        "phone": "617204918",
+        "class": "Form 1",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-103",
+            "class": "Form 1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "abdiwali hassan",
+              "phone": "617204918"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-103",
+            "class": "Form 1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 104,
+        "departmentId": "energy",
+        "name": "amino ali salah",
+        "emis": "jubaland-104",
+        "gender": "Female",
+        "guardian": "ali salah",
+        "phone": "615920184",
+        "class": "Form 1",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-104",
+            "class": "Form 1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "ali salah",
+              "phone": "615920184"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-104",
+            "class": "Form 1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 105,
+        "departmentId": "energy",
+        "name": "fardowso maxamed sahal",
+        "emis": "jubaland-105",
+        "gender": "Female",
+        "guardian": "maxamed sahal",
+        "phone": "618291047",
+        "class": "Form 1",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-105",
+            "class": "Form 1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "maxamed sahal",
+              "phone": "618291047"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-105",
+            "class": "Form 1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 106,
+        "departmentId": "energy",
+        "name": "guuleed maxamed shire",
+        "emis": "jubaland-106",
+        "gender": "Male",
+        "guardian": "maxamed shire",
+        "phone": "616201948",
+        "class": "Form 1",
+        "attendance": "85.7%",
+        "days": 7,
+        "absent": 1,
+        "reports": [
+          {
+            "studentId": "jubaland-106",
+            "class": "Form 1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "maxamed shire",
+              "phone": "616201948"
+            },
+            "attendance": "85.7%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-106",
+            "class": "Form 1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      }
+    ],
+    "RE-L2": [
+      {
+        "id": 201,
+        "departmentId": "energy",
+        "name": "abdiraxman mohamed cusman",
+        "emis": "jubaland-201",
+        "gender": "Male",
+        "guardian": "maymuun cabdi",
+        "phone": "618027634",
+        "class": "Level 2",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-201",
+            "class": "Level 2",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "maymuun cabdi",
+              "phone": "618027634"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-201",
+            "class": "Level 2",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 202,
+        "departmentId": "energy",
+        "name": "abdullahi abdi ismacil",
+        "emis": "jubaland-202",
+        "gender": "Male",
+        "guardian": "fadumo salah",
+        "phone": "615116781",
+        "class": "Level 2",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-202",
+            "class": "Level 2",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "fadumo salah",
+              "phone": "615116781"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-202",
+            "class": "Level 2",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 203,
+        "departmentId": "energy",
+        "name": "ahmed mohamed abdi",
+        "emis": "jubaland-203",
+        "gender": "Male",
+        "guardian": "makko mohamed",
+        "phone": "615939744",
+        "class": "Level 2",
+        "attendance": "71.4%",
+        "days": 7,
+        "absent": 2,
+        "reports": [
+          {
+            "studentId": "jubaland-203",
+            "class": "Level 2",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "makko mohamed",
+              "phone": "615939744"
+            },
+            "attendance": "71.4%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-203",
+            "class": "Level 2",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 204,
+        "departmentId": "energy",
+        "name": "anfac adan abdikarim",
+        "emis": "jubaland-204",
+        "gender": "Female",
+        "guardian": "siyaado axmed",
+        "phone": "618187732",
+        "class": "Level 2",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-204",
+            "class": "Level 2",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "siyaado axmed",
+              "phone": "618187732"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-204",
+            "class": "Level 2",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 205,
+        "departmentId": "energy",
+        "name": "fadumo yahye hussein",
+        "emis": "jubaland-205",
+        "gender": "Female",
+        "guardian": "xawo mohamed",
+        "phone": "619178360",
+        "class": "Level 2",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-205",
+            "class": "Level 2",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "xawo mohamed",
+              "phone": "619178360"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-205",
+            "class": "Level 2",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 206,
+        "departmentId": "energy",
+        "name": "ibrahim abdiqadir abdi",
+        "emis": "jubaland-206",
+        "gender": "Male",
+        "guardian": "khadijo abukar",
+        "phone": "615261942",
+        "class": "Level 2",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-206",
+            "class": "Level 2",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "khadijo abukar",
+              "phone": "615261942"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-206",
+            "class": "Level 2",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      }
+    ],
+    "RE-L3": [
+      {
+        "id": 211,
+        "departmentId": "energy",
+        "name": "bilal axmed cismaan",
+        "emis": "jubaland-211",
+        "gender": "Male",
+        "guardian": "axmed cismaan",
+        "phone": "615772819",
+        "class": "Level 3",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-211",
+            "class": "Level 3",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "axmed cismaan",
+              "phone": "615772819"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-211",
+            "class": "Level 3",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 212,
+        "departmentId": "energy",
+        "name": "deeqo cali maxamuud",
+        "emis": "jubaland-212",
+        "gender": "Female",
+        "guardian": "cali maxamuud",
+        "phone": "618334412",
+        "class": "Level 3",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-212",
+            "class": "Level 3",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "cali maxamuud",
+              "phone": "618334412"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-212",
+            "class": "Level 3",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 213,
+        "departmentId": "energy",
+        "name": "xasan cabdi warsame",
+        "emis": "jubaland-213",
+        "gender": "Male",
+        "guardian": "cabdi warsame",
+        "phone": "619223311",
+        "class": "Level 3",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-213",
+            "class": "Level 3",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "cabdi warsame",
+              "phone": "619223311"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-213",
+            "class": "Level 3",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 214,
+        "departmentId": "energy",
+        "name": "sumayo maxamed cali",
+        "emis": "jubaland-214",
+        "gender": "Female",
+        "guardian": "maxamed cali",
+        "phone": "617889922",
+        "class": "Level 3",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-214",
+            "class": "Level 3",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "maxamed cali",
+              "phone": "617889922"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-214",
+            "class": "Level 3",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 215,
+        "departmentId": "energy",
+        "name": "mukhtaar yasin nuur",
+        "emis": "jubaland-215",
+        "gender": "Male",
+        "guardian": "yasin nuur",
+        "phone": "616554433",
+        "class": "Level 3",
+        "attendance": "85.7%",
+        "days": 7,
+        "absent": 1,
+        "reports": [
+          {
+            "studentId": "jubaland-215",
+            "class": "Level 3",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "yasin nuur",
+              "phone": "616554433"
+            },
+            "attendance": "85.7%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-215",
+            "class": "Level 3",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      }
+    ],
+    "RE-L4": [
+      {
+        "id": 221,
+        "departmentId": "energy",
+        "name": "maxamed cabdullaahi xuseen",
+        "emis": "jubaland-221",
+        "gender": "Male",
+        "guardian": "cabdullaahi xuseen",
+        "phone": "615667788",
+        "class": "Level 4",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-221",
+            "class": "Level 4",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "cabdullaahi xuseen",
+              "phone": "615667788"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-221",
+            "class": "Level 4",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 222,
+        "departmentId": "energy",
+        "name": "safiyo aadan warsame",
+        "emis": "jubaland-222",
+        "gender": "Female",
+        "guardian": "aadan warsame",
+        "phone": "618112233",
+        "class": "Level 4",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-222",
+            "class": "Level 4",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "aadan warsame",
+              "phone": "618112233"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-222",
+            "class": "Level 4",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 223,
+        "departmentId": "energy",
+        "name": "khadar cismaan faarax",
+        "emis": "jubaland-223",
+        "gender": "Male",
+        "guardian": "cismaan faarax",
+        "phone": "617334455",
+        "class": "Level 4",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-223",
+            "class": "Level 4",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "cismaan faarax",
+              "phone": "617334455"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-223",
+            "class": "Level 4",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      },
+      {
+        "id": 224,
+        "departmentId": "energy",
+        "name": "najmo saalax cabdi",
+        "emis": "jubaland-224",
+        "gender": "Female",
+        "guardian": "saalax cabdi",
+        "phone": "619445566",
+        "class": "Level 4",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-224",
+            "class": "Level 4",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "saalax cabdi",
+              "phone": "619445566"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-224",
+            "class": "Level 4",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      }
+    ],
+    "AG-F1": [
+      {
+        "id": 424,
+        "departmentId": "agri",
+        "name": "khadro  xuseen shire",
+        "emis": "jubaland-424",
+        "gender": "Female",
+        "guardian": "xuseen shire",
+        "phone": "619447700",
+        "class": "AG-F1",
+        "attendance": "100%",
+        "days": 7,
+        "absent": 0,
+        "reports": [
+          {
+            "studentId": "jubaland-424",
+            "class": "AG-F1",
+            "dateRange": {
+              "from": "2026-10-21",
+              "to": "2026-11-19"
+            },
+            "guardian": {
+              "name": "xuseen shire",
+              "phone": "619447700"
+            },
+            "attendance": "100%",
+            "daysRecorded": 7,
+            "presentDays": 7,
+            "absentDays": 0,
+            "sickDays": 0,
+            "latePeriods": 0,
+            "monthly": [],
+            "dayByDay": []
+          }
+        ],
+        "followUps": [
+          {
+            "date": "2026-11-19",
+            "action": "Contact guardian for attendance issue",
+            "status": "Pending",
+            "notes": ""
+          }
+        ],
+        "examResults": [
+          {
+            "studentId": "jubaland-424",
+            "class": "AG-F1",
+            "exam": "Midterm",
+            "year": "2026/2027",
+            "formMaster": "Jibril Mohamed Sheikh",
+            "subjects": {
+              "CARABI": null,
+              "CILMIBULSHO": null,
+              "ENGLISH": null,
+              "SAYNIS": null,
+              "SOOMALI": null,
+              "TARBIYO": null,
+              "XISAAB": null
+            },
+            "total": 0,
+            "percentage": null,
+            "rank": null,
+            "remarks": "Result data as displayed in the class results page"
+          }
+        ]
+      }
+    ],
+    "AG-L2": [],
+    "AG-L3": [],
+    "AG-L4": []
+  },
+  "teacherActivity": [
+    {
+      "teacherName": "Jibril Mohamed Sheikh",
+      "teacherId": "T01",
+      "departmentId": "energy",
+      "departmentName": "Renewable Energy",
+      "action": "Marked Attendance",
+      "class": "Level 2",
+      "period": "P3",
+      "present": 6,
+      "absent": 0,
+      "sick": 0,
+      "late": 0,
+      "time": "10 mins ago"
+    },
+    {
+      "teacherName": "Saed Abdi Mohamed",
+      "teacherId": "T02",
+      "departmentId": "energy",
+      "departmentName": "Renewable Energy",
+      "action": "Marked Attendance",
+      "class": "Form 1",
+      "period": "P2",
+      "present": 5,
+      "absent": 1,
+      "sick": 0,
+      "late": 0,
+      "time": "30 mins ago"
+    },
+    {
+      "teacherName": "Abdullahi Farax Guled",
+      "teacherId": "T03",
+      "departmentId": "agri",
+      "departmentName": "Agriculture",
+      "action": "Marked Attendance",
+      "class": "Form 1",
+      "period": "P1",
+      "present": 5,
+      "absent": 0,
+      "sick": 0,
+      "late": 0,
+      "time": "1 hour ago"
+    },
+    {
+      "teacherName": "Xawo Aden Shire",
+      "teacherId": "T04",
+      "departmentId": "agri",
+      "departmentName": "Agriculture",
+      "action": "Marked Attendance",
+      "class": "Level 2",
+      "period": "P2",
+      "present": 5,
+      "absent": 0,
+      "sick": 0,
+      "late": 0,
+      "time": "45 mins ago"
+    }
+  ],
+  "history": {
+    "RE-F1": [
+      {
+        "date": "18/11/2026",
+        "present": 5,
+        "absent": 1,
+        "sick": 0,
+        "late": 0,
+        "rate": "83.3%"
+      },
+      {
+        "date": "17/11/2026",
+        "present": 6,
+        "absent": 0,
+        "sick": 0,
+        "late": 0,
+        "rate": "100%"
+      }
+    ],
+    "RE-L2": [
+      {
+        "date": "18/11/2026",
+        "present": 6,
+        "absent": 0,
+        "sick": 0,
+        "late": 0,
+        "rate": "100%"
+      },
+      {
+        "date": "17/11/2026",
+        "present": 5,
+        "absent": 1,
+        "sick": 0,
+        "late": 0,
+        "rate": "83.3%"
+      }
+    ],
+    "AG-F1": [
+      {
+        "date": "18/11/2026",
+        "present": 5,
+        "absent": 0,
+        "sick": 0,
+        "late": 0,
+        "rate": "100%"
+      },
+      {
+        "date": "17/11/2026",
+        "present": 4,
+        "absent": 1,
+        "sick": 0,
+        "late": 0,
+        "rate": "80%"
+      }
+    ],
+    "AG-L2": [
+      {
+        "date": "18/11/2026",
+        "present": 5,
+        "absent": 0,
+        "sick": 0,
+        "late": 0,
+        "rate": "100%"
+      },
+      {
+        "date": "17/11/2026",
+        "present": 5,
+        "absent": 0,
+        "sick": 0,
+        "late": 0,
+        "rate": "100%"
+      }
+    ]
+  }
+}
