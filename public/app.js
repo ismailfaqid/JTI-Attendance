@@ -193,17 +193,52 @@ async function initApp() {
   renderApp();
 }
 
+const LOCAL_STORAGE_KEY = 'jti_school_data_v1';
+
+function applySchoolData(data, persistLocally = false) {
+  if (!data || typeof data !== 'object') return;
+  if (data.departments) appState.departments = data.departments;
+  if (data.classes) appState.classes = data.classes;
+  if (data.students) appState.students = data.students;
+  if (data.teachers) appState.teachers = data.teachers;
+  if (data.teacherActivity) appState.teacherActivity = data.teacherActivity;
+  if (data.history) appState.history = data.history;
+
+  if (persistLocally) {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+        departments: appState.departments,
+        classes: appState.classes,
+        students: appState.students,
+        teachers: appState.teachers,
+        teacherActivity: appState.teacherActivity,
+        history: appState.history
+      }));
+    } catch (e) {
+      console.warn('Could not persist to localStorage', e);
+    }
+  }
+}
+
 async function loadServerData() {
+  const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!isLocal) {
+    try {
+      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (cached) {
+        applySchoolData(JSON.parse(cached), false);
+        return;
+      }
+    } catch (e) {
+      console.warn('Could not read localStorage cache', e);
+    }
+  }
+
   try {
     const res = await fetch('/api/data');
     if (res.ok) {
       const data = await res.json();
-      appState.departments = data.departments || [];
-      appState.classes = data.classes || [];
-      appState.students = data.students || {};
-      appState.teachers = data.teachers || [];
-      appState.teacherActivity = data.teacherActivity || [];
-      appState.history = data.history || {};
+      applySchoolData(data, false);
     }
   } catch (err) {
     console.warn("Could not load /api/data", err);
@@ -2200,7 +2235,12 @@ async function handleTeacherSubmit(e) {
     });
 
     if (res.ok) {
-      await loadServerData();
+      const resData = await res.json().catch(() => ({}));
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        await loadServerData();
+      }
       closeModals();
       showToast(`Credentials assigned for ${name} (Username: ${username})`);
     } else {
@@ -2220,7 +2260,12 @@ async function confirmDeleteTeacher() {
   try {
     const res = await fetch(`/api/teachers?id=${tch.id}`, { method: 'DELETE' });
     if (res.ok) {
-      await loadServerData();
+      const resData = await res.json().catch(() => ({}));
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        await loadServerData();
+      }
       closeModals();
       showToast(`Teacher credentials for ${tch.name} removed.`);
     } else {
@@ -2293,7 +2338,12 @@ async function handleRegisterSubmit(e) {
     });
 
     if (res.ok) {
-      await loadServerData();
+      const resData = await res.json().catch(() => ({}));
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        await loadServerData();
+      }
       closeModals();
       showToast(`Student ${name} successfully registered!`);
     } else {
@@ -2325,7 +2375,12 @@ async function handleEditSubmit(e) {
     });
 
     if (res.ok) {
-      await loadServerData();
+      const resData = await res.json().catch(() => ({}));
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        await loadServerData();
+      }
       closeModals();
       showToast(`Student record for ${name} updated!`);
     } else {
@@ -2347,7 +2402,12 @@ async function confirmDeleteStudent() {
     });
 
     if (res.ok) {
-      await loadServerData();
+      const resData = await res.json().catch(() => ({}));
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        await loadServerData();
+      }
       closeModals();
       showToast(`Student ${s.name} was removed.`);
     } else {
@@ -2437,7 +2497,7 @@ async function saveCurrentAttendance() {
         marks
       })
     });
-    await loadServerData();
+    applySchoolData(appState, true);
   } catch (e) { }
 
   showToast(`Attendance saved for ${appState.selectedClass} · ${appState.selectedPeriod}!`);
