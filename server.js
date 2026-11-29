@@ -5,6 +5,7 @@ const path = require('path');
 const url = require('url');
 
 const os = require('os');
+const { AsyncLocalStorage, AsyncResource } = require('async_hooks');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -13,6 +14,93 @@ const TMP_DATA_DIR = path.join(os.tmpdir(), 'jubaland-attendance-data');
 let activeDataDir = (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
   ? TMP_DATA_DIR
   : BUNDLED_DATA_DIR;
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET_KEY ||
+  process.env.SUPABASE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  '';
+const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'jubaland-data';
+let supabaseBucketReady = false;
+const syncStorage = new AsyncLocalStorage();
+
+function hasSupabase() {
+  return Boolean(SUPABASE_URL && SUPABASE_KEY);
+}
+
+async function ensureSupabaseBucket() {
+  if (supabaseBucketReady || !hasSupabase()) return;
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ id: SUPABASE_BUCKET, name: SUPABASE_BUCKET, public: false })
+  });
+  if (res.ok || res.status === 409) {
+    supabaseBucketReady = true;
+    return;
+  }
+  const text = await res.text().catch(() => '');
+  if (text.toLowerCase().includes('already exists') || text.toLowerCase().includes('duplicate')) {
+    supabaseBucketReady = true;
+    return;
+  }
+  throw new Error(`Supabase bucket init failed (${res.status}): ${text}`);
+}
+
+async function pushToSupabase(fileName, jsonString) {
+  if (!hasSupabase()) return;
+  await ensureSupabaseBucket();
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${encodeURIComponent(fileName)}`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json',
+      'x-upsert': 'true'
+    },
+    body: jsonString
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Supabase write failed (${res.status}): ${errText}`);
+  }
+}
+
+async function pullFromSupabase(fileName) {
+  if (!hasSupabase()) return false;
+  await ensureSupabaseBucket();
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${encodeURIComponent(fileName)}`, {
+    method: 'GET',
+    headers: {
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`
+    }
+  });
+  if (res.ok) {
+    const text = await res.text();
+    const targetPath = resolveDataPath(path.join(BUNDLED_DATA_DIR, fileName));
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.writeFileSync(targetPath, text, 'utf-8');
+    return true;
+  }
+  if (res.status === 404 || res.status === 400) {
+    const bundledPath = path.join(BUNDLED_DATA_DIR, fileName);
+    if (fs.existsSync(bundledPath)) {
+      const seedText = fs.readFileSync(bundledPath, 'utf-8');
+      await pushToSupabase(fileName, seedText);
+    }
+    return false;
+  }
+  const errText = await res.text().catch(() => '');
+  throw new Error(`Supabase read failed (${res.status}): ${errText}`);
+}
 
 const DATA_FILE = path.join(BUNDLED_DATA_DIR, 'students.json');
 const ATTENDANCE_FILE = path.join(BUNDLED_DATA_DIR, 'attendance.json');
@@ -54,6 +142,10 @@ function readJsonFile(filePath, fallback = {}) {
 
 function writeJsonFile(filePath, data) {
   const payload = JSON.stringify(data, null, 2);
+  const store = syncStorage.getStore();
+  if (store) {
+    store.writes.push({ fileName: path.basename(filePath), payload });
+  }
   try {
     const resolved = resolveDataPath(filePath);
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
@@ -70,7 +162,7 @@ function writeJsonFile(filePath, data) {
   }
 }
 
-function handleRequest(req, res) {
+async function handleRequest(req, res) {
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
 
@@ -78,6 +170,63 @@ function handleRequest(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (pathname.startsWith('/api/') && req.method !== 'OPTIONS') {
+    res.setHeader('X-Storage-Backend', hasSupabase() ? 'supabase' : (activeDataDir === TMP_DATA_DIR ? 'tmp' : 'local'));
+
+    if (hasSupabase()) {
+      try {
+        await pullFromSupabase('students.json');
+        if (pathname === '/api/attendance') await pullFromSupabase('attendance.json');
+        else if (pathname === '/api/reports') await pullFromSupabase('reports.json');
+        else if (pathname === '/api/followups') await pullFromSupabase('followup.json');
+        else if (pathname.startsWith('/api/exam')) await pullFromSupabase('exam_results.json');
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+        return;
+      }
+
+      const store = { writes: [] };
+      const origWriteHead = res.writeHead.bind(res);
+      const origEnd = res.end.bind(res);
+      let pendingHeadArgs = null;
+
+      res.writeHead = (...args) => {
+        pendingHeadArgs = args;
+        return res;
+      };
+
+      res.end = (...args) => {
+        if (store.writes.length === 0) {
+          if (pendingHeadArgs) origWriteHead(...pendingHeadArgs);
+          return origEnd(...args);
+        }
+        Promise.all(store.writes.map(w => pushToSupabase(w.fileName, w.payload)))
+          .then(() => {
+            if (pendingHeadArgs) origWriteHead(...pendingHeadArgs);
+            origEnd(...args);
+          })
+          .catch(err => {
+            origWriteHead(500, { 'Content-Type': 'application/json' });
+            origEnd(JSON.stringify({ error: err.message }));
+          });
+        return res;
+      };
+
+      const origOn = req.on.bind(req);
+      req.on = (ev, fn) => origOn(ev, typeof fn === 'function' ? AsyncResource.bind(fn) : fn);
+      const origOnce = req.once.bind(req);
+      req.once = (ev, fn) => origOnce(ev, typeof fn === 'function' ? AsyncResource.bind(fn) : fn);
+
+      return syncStorage.run(store, () => routeRequest(req, res, parsedUrl, pathname));
+    }
+  }
+
+  return routeRequest(req, res, parsedUrl, pathname);
+}
+
+function routeRequest(req, res, parsedUrl, pathname) {
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);

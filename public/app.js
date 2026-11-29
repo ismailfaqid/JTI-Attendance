@@ -222,26 +222,38 @@ function applySchoolData(data, persistLocally = false) {
 
 async function loadServerData() {
   const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  if (!isLocal) {
-    try {
-      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (cached) {
-        applySchoolData(JSON.parse(cached), false);
-        return;
-      }
-    } catch (e) {
-      console.warn('Could not read localStorage cache', e);
-    }
-  }
 
   try {
     const res = await fetch('/api/data');
     if (res.ok) {
+      const backend = res.headers.get('X-Storage-Backend');
       const data = await res.json();
+      if (backend === 'supabase' || isLocal) {
+        applySchoolData(data, false);
+        return;
+      }
+      // Ephemeral /tmp fallback: prefer localStorage if user already saved changes
+      try {
+        const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (cached) {
+          applySchoolData(JSON.parse(cached), false);
+          return;
+        }
+      } catch (e) {
+        console.warn('Could not read localStorage cache', e);
+      }
       applySchoolData(data, false);
+      return;
     }
   } catch (err) {
     console.warn("Could not load /api/data", err);
+  }
+
+  if (!isLocal) {
+    try {
+      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (cached) applySchoolData(JSON.parse(cached), false);
+    } catch (e) { }
   }
 }
 
