@@ -172,6 +172,7 @@ async function handleRequest(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (pathname.startsWith('/api/') && req.method !== 'OPTIONS') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('X-Storage-Backend', hasSupabase() ? 'supabase' : (activeDataDir === TMP_DATA_DIR ? 'tmp' : 'local'));
 
     if (hasSupabase()) {

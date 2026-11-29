@@ -224,7 +224,7 @@ async function loadServerData() {
   const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
   try {
-    const res = await fetch('/api/data');
+    const res = await fetch('/api/data', { cache: 'no-store' });
     if (res.ok) {
       const backend = res.headers.get('X-Storage-Backend');
       const data = await res.json();
@@ -2356,6 +2356,8 @@ async function handleRegisterSubmit(e) {
       } else {
         await loadServerData();
       }
+      appState.activeClassFilter = 'ALL';
+      appState.searchQuery = '';
       closeModals();
       showToast(`Student ${name} successfully registered!`);
     } else {
