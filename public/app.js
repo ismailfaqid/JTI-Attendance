@@ -2193,7 +2193,8 @@ async function handleTeacherSubmit(e) {
       closeModals();
       showToast(`Credentials assigned for ${name} (Username: ${username})`);
     } else {
-      showToast("Error saving teacher credentials.");
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error saving teacher credentials (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
     }
   } catch (err) {
     console.error(err);
@@ -2285,7 +2286,8 @@ async function handleRegisterSubmit(e) {
       closeModals();
       showToast(`Student ${name} successfully registered!`);
     } else {
-      showToast("Error registering student.");
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error registering student (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
     }
   } catch (err) {
     console.error(err);

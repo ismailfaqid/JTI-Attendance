@@ -153,6 +153,20 @@
       "status": "Active",
       "attendanceSubmittedToday": 2,
       "lastActive": "45 minutes ago"
+    },
+    {
+      "id": "T5233",
+      "username": "ismail5",
+      "password": "password123",
+      "departmentId": "energy",
+      "name": "ismail ali",
+      "subject": "Crop Production & Greenhouse",
+      "formMasterOf": "None",
+      "phone": "+252 61 930 1827",
+      "email": "xawo.aden@jubalandtech.edu.so",
+      "status": "Active",
+      "attendanceSubmittedToday": 0,
+      "lastActive": "Just registered"
     }
   ],
   "students": {

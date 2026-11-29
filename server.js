@@ -4,10 +4,18 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 
+const os = require('os');
+
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const DATA_FILE = path.join(__dirname, 'data', 'students.json');
-const ATTENDANCE_FILE = path.join(__dirname, 'data', 'attendance.json');
+const BUNDLED_DATA_DIR = path.join(__dirname, 'data');
+const TMP_DATA_DIR = path.join(os.tmpdir(), 'jubaland-attendance-data');
+let activeDataDir = (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
+  ? TMP_DATA_DIR
+  : BUNDLED_DATA_DIR;
+
+const DATA_FILE = path.join(BUNDLED_DATA_DIR, 'students.json');
+const ATTENDANCE_FILE = path.join(BUNDLED_DATA_DIR, 'attendance.json');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -20,20 +28,49 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
+function resolveDataPath(filePath) {
+  const fileName = path.basename(filePath);
+  const targetPath = path.join(activeDataDir, fileName);
+
+  if (activeDataDir !== BUNDLED_DATA_DIR && !fs.existsSync(targetPath)) {
+    fs.mkdirSync(activeDataDir, { recursive: true });
+    const bundledPath = path.join(BUNDLED_DATA_DIR, fileName);
+    if (fs.existsSync(bundledPath)) {
+      fs.copyFileSync(bundledPath, targetPath);
+    }
+  }
+  return targetPath;
+}
+
 function readJsonFile(filePath, fallback = {}) {
   try {
-    if (!fs.existsSync(filePath)) return fallback;
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const resolved = resolveDataPath(filePath);
+    if (!fs.existsSync(resolved)) return fallback;
+    return JSON.parse(fs.readFileSync(resolved, 'utf-8'));
   } catch (err) {
     return fallback;
   }
 }
 
 function writeJsonFile(filePath, data) {
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+  const payload = JSON.stringify(data, null, 2);
+  try {
+    const resolved = resolveDataPath(filePath);
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    fs.writeFileSync(resolved, payload, 'utf-8');
+  } catch (err) {
+    if ((err.code === 'EROFS' || err.code === 'EACCES' || err.code === 'EPERM') && activeDataDir !== TMP_DATA_DIR) {
+      activeDataDir = TMP_DATA_DIR;
+      const fallbackPath = resolveDataPath(filePath);
+      fs.mkdirSync(path.dirname(fallbackPath), { recursive: true });
+      fs.writeFileSync(fallbackPath, payload, 'utf-8');
+      return;
+    }
+    throw err;
+  }
 }
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
 
@@ -3672,12 +3709,19 @@ const server = http.createServer((req, res) => {
       res.end(content);
     });
   });
-});
+}
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`=====================================================`);
-  console.log(`JUBALAND TECHNICAL SECONDARY SCHOOL - ATTENDANCE APP`);
-  console.log(`Server is running at: http://localhost:${PORT}`);
-  console.log(`Network access at:    http://127.0.0.1:${PORT}`);
-  console.log(`=====================================================`);
-});
+const server = http.createServer(handleRequest);
+
+if (require.main === module) {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`=====================================================`);
+    console.log(`JUBALAND TECHNICAL SECONDARY SCHOOL - ATTENDANCE APP`);
+    console.log(`Server is running at: http://localhost:${PORT}`);
+    console.log(`Network access at:    http://127.0.0.1:${PORT}`);
+    console.log(`=====================================================`);
+  });
+}
+
+module.exports = handleRequest;
+module.exports.server = server;
