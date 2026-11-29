@@ -243,7 +243,18 @@ function navigateTo(view, classId) {
 // Scoped Queries (Strict Department Isolation)
 // --------------------------------------------------------------------------
 function getDepartmentClasses() {
-  return appState.classes.filter(c => c.departmentId === currentUser.departmentId);
+  const deptId = currentUser.departmentId || 'energy';
+  const filtered = appState.classes.filter(c => c.departmentId === deptId);
+  if (filtered.length > 0) return filtered;
+
+  const prefix = deptId === 'agri' ? 'AG' : 'RE';
+  const deptName = deptId === 'agri' ? 'Agriculture' : 'Renewable Energy';
+  return [
+    { id: `${prefix}-F1`, departmentId: deptId, departmentName: deptName, name: 'Form 1' },
+    { id: `${prefix}-L2`, departmentId: deptId, departmentName: deptName, name: 'Level 2' },
+    { id: `${prefix}-L3`, departmentId: deptId, departmentName: deptName, name: 'Level 3' },
+    { id: `${prefix}-L4`, departmentId: deptId, departmentName: deptName, name: 'Level 4' }
+  ];
 }
 
 function getTeacherClasses() {
@@ -1810,19 +1821,19 @@ function renderTeacherModal(t) {
            </div>
 
               <div class="form-group-full">
-                <label class="form-label">Subject / Technical Course Specialization *</label>
-                <input type="text" id="tchSubject" class="form-control" placeholder="e.g. Solar PV Systems or Soil Science" value="${tch.subject || ''}" required />
+                <label class="form-label">Subject / Technical Course Specialization (Optional)</label>
+                <input type="text" id="tchSubject" class="form-control" placeholder="e.g. Solar PV Systems or Soil Science" value="${tch.subject || ''}" />
               
            </div>
 
               <div>
-                <label class="form-label">Phone Number</label>
+                <label class="form-label">Phone Number (Optional)</label>
                 <input type="text" id="tchPhone" class="form-control" placeholder="+252 61 ..." value="${tch.phone || ''}" />
               
            </div>
 
               <div>
-                <label class="form-label">Email Address</label>
+                <label class="form-label">Email Address (Optional)</label>
                 <input type="email" id="tchEmail" class="form-control" placeholder="teacher@jubalandtech.edu.so" value="${tch.email || ''}" />
               
            </div>
