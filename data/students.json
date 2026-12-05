@@ -167,6 +167,20 @@
       "status": "Active",
       "attendanceSubmittedToday": 0,
       "lastActive": "Just registered"
+    },
+    {
+      "id": "T8266",
+      "username": "ismail5",
+      "password": "password123",
+      "departmentId": "energy",
+      "name": "ismail ali",
+      "subject": "Instructor",
+      "formMasterOf": "None",
+      "phone": "610667835",
+      "email": "",
+      "status": "Active",
+      "attendanceSubmittedToday": 0,
+      "lastActive": "Just registered"
     }
   ],
   "students": {
