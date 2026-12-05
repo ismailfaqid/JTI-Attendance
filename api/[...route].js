@@ -3,18 +3,22 @@ const url = require('url');
 const handleRequest = require('../server');
 
 module.exports = (req, res) => {
-  // Restore original /api/<route> path when invoked via Vercel rewrite (?__route=$1)
   const parsed = url.parse(req.url || '/', true);
-  if (parsed.query && parsed.query.__route) {
-    const route = Array.isArray(parsed.query.__route) ? parsed.query.__route[0] : parsed.query.__route;
-    delete parsed.query.__route;
+  const query = parsed.query || {};
+
+  // If Vercel passed the catch-all segment via query (?...route=a/b or ?route=a/b)
+  // or rewrote req.url to /api/[...route], reconstruct the /api/<path> URL.
+  const catchAll = query['...route'] || query.route || (req.query && (req.query['...route'] || req.query.route));
+  if (catchAll && (!parsed.pathname || parsed.pathname === '/' || parsed.pathname.includes('[...route]'))) {
+    const seg = Array.isArray(catchAll) ? catchAll.join('/') : String(catchAll);
     const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(parsed.query)) {
+    for (const [k, v] of Object.entries(query)) {
+      if (k === '...route' || k === 'route') continue;
       if (Array.isArray(v)) v.forEach(item => qs.append(k, item));
       else if (v !== undefined) qs.set(k, v);
     }
     const queryStr = qs.toString();
-    req.url = `/api/${String(route).replace(/^\/+/, '')}${queryStr ? '?' + queryStr : ''}`;
+    req.url = `/api/${seg.replace(/^\/+/, '')}${queryStr ? '?' + queryStr : ''}`;
   }
 
   if (req.readableEnded && req.body !== undefined && req.method !== 'GET' && req.method !== 'HEAD') {
@@ -28,5 +32,6 @@ module.exports = (req, res) => {
     req.once = stream.once.bind(stream);
     req.pipe = stream.pipe.bind(stream);
   }
+
   return handleRequest(req, res);
 };
