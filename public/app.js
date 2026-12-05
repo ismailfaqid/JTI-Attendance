@@ -228,7 +228,7 @@ async function loadServerData() {
     if (res.ok) {
       const backend = res.headers.get('X-Storage-Backend');
       const data = await res.json();
-      if (backend === 'supabase' || isLocal) {
+      if (backend === 'supabase' || backend === 'supabase-postgres' || isLocal) {
         applySchoolData(data, false);
         return;
       }
@@ -1487,7 +1487,7 @@ function renderAdminTeachersView(t) {
                 </td>
                 <td>
                   <span style="font-family: monospace; background: #f1f5f9; padding: 3px 8px; border-radius: 4px; border: 1px solid #cbd5e1; font-weight: 600;">
-                    ${tch.password || 'password123'}
+                    ${tch.password && !String(tch.password).startsWith('scrypt$') ? tch.password : '••••••••'}
                   </span>
                 </td>
                 <td>
@@ -1839,8 +1839,8 @@ function renderTeacherModal(t) {
            </div>
 
               <div>
-                <label class="form-label">Login Password *</label>
-                <input type="text" id="tchPassword" class="form-control" placeholder="e.g. password123" value="${tch.password || 'password123'}" required />
+                <label class="form-label">Login Password ${isEditing ? '(Optional)' : '*'}</label>
+                <input type="text" id="tchPassword" class="form-control" placeholder="${isEditing ? 'Leave blank to keep current password' : 'e.g. password123'}" value="${isEditing ? (tch.password && !String(tch.password).startsWith('scrypt$') ? tch.password : '') : 'password123'}" ${isEditing ? '' : 'required'} />
               
            </div>
 
