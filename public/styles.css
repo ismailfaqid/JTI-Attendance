@@ -874,15 +874,15 @@ body {
   background: #f8fafc;
 }
 
+.period-pill.taken {
+  background: #f1f5f9;
+  color: #334155;
+}
+
 .period-pill.active {
   background: var(--primary-dark);
   color: #ffffff;
   border-color: var(--primary-dark);
-}
-
-.period-pill.taken {
-  background: #f1f5f9;
-  color: #334155;
 }
 
 /* Status Radio Pills */

@@ -232,3 +232,15 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- ============================================================================
+-- Schema & Table Privileges + PostgREST Schema Cache Reload
+-- Ensures PostgREST exposes public tables to service_role and authenticated
+-- without relaxing anon RLS protections.
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;
+
+NOTIFY pgrst, 'reload schema';

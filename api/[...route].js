@@ -1,21 +1,19 @@
 const { Readable } = require('stream');
-const url = require('url');
 const handleRequest = require('../server');
 
 module.exports = (req, res) => {
-  const parsed = url.parse(req.url || '/', true);
-  const query = parsed.query || {};
+  const parsedUrl = new URL(req.url || '/', 'http://localhost');
+  const query = Object.fromEntries(parsedUrl.searchParams.entries());
 
   // If Vercel passed the catch-all segment via query (?...route=a/b or ?route=a/b)
   // or rewrote req.url to /api/[...route], reconstruct the /api/<path> URL.
   const catchAll = query['...route'] || query.route || (req.query && (req.query['...route'] || req.query.route));
-  if (catchAll && (!parsed.pathname || parsed.pathname === '/' || parsed.pathname.includes('[...route]'))) {
+  if (catchAll && (!parsedUrl.pathname || parsedUrl.pathname === '/' || parsedUrl.pathname.includes('[...route]'))) {
     const seg = Array.isArray(catchAll) ? catchAll.join('/') : String(catchAll);
     const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(query)) {
+    for (const [k, v] of parsedUrl.searchParams.entries()) {
       if (k === '...route' || k === 'route') continue;
-      if (Array.isArray(v)) v.forEach(item => qs.append(k, item));
-      else if (v !== undefined) qs.set(k, v);
+      qs.append(k, v);
     }
     const queryStr = qs.toString();
     req.url = `/api/${seg.replace(/^\/+/, '')}${queryStr ? '?' + queryStr : ''}`;

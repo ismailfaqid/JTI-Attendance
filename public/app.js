@@ -152,17 +152,29 @@ let appState = {
   followUpStudent: null
 };
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // --------------------------------------------------------------------------
 // Initialization
 // --------------------------------------------------------------------------
 async function initApp() {
   await loadServerData();
 
-  // Load saved attendance marks
+  // Load saved attendance marks (keep server records authoritative when present)
   const savedMarks = localStorage.getItem('jubaland_attendance_marks');
   if (savedMarks) {
     try {
-      appState.currentMarks = JSON.parse(savedMarks);
+      const parsed = JSON.parse(savedMarks);
+      if (parsed && typeof parsed === 'object') {
+        appState.currentMarks = { ...parsed, ...appState.currentMarks };
+      }
     } catch (e) { }
   }
 
@@ -203,6 +215,9 @@ function applySchoolData(data, persistLocally = false) {
   if (data.teachers) appState.teachers = data.teachers;
   if (data.teacherActivity) appState.teacherActivity = data.teacherActivity;
   if (data.history) appState.history = data.history;
+  if (data.attendanceRecords && typeof data.attendanceRecords === 'object') {
+    appState.currentMarks = { ...appState.currentMarks, ...data.attendanceRecords };
+  }
 
   if (persistLocally) {
     try {
@@ -212,7 +227,8 @@ function applySchoolData(data, persistLocally = false) {
         students: appState.students,
         teachers: appState.teachers,
         teacherActivity: appState.teacherActivity,
-        history: appState.history
+        history: appState.history,
+        attendanceRecords: appState.currentMarks
       }));
     } catch (e) {
       console.warn('Could not persist to localStorage', e);
@@ -305,7 +321,8 @@ function getDepartmentClasses() {
 }
 
 function getTeacherClasses() {
-  return appState.classes.filter(c => c.departmentId === currentUser.departmentId);
+  const filtered = appState.classes.filter(c => c.departmentId === currentUser.departmentId);
+  return filtered.length > 0 ? filtered : getDepartmentClasses();
 }
 
 function getDepartmentTeachers() {
@@ -408,36 +425,68 @@ function pickAdminAccount(deptId) {
   renderApp();
 }
 
-function handleLogin(e) {
+async function handleLogin(e) {
   if (e) e.preventDefault();
   const username = (document.getElementById('loginUsername') ? document.getElementById('loginUsername').value : '').trim().toLowerCase();
   const password = (document.getElementById('loginPassword') ? document.getElementById('loginPassword').value : '').trim();
   const deptId = appState.loginDept;
 
-  // Resolve user account
-  if (username.includes('admin') || appState.loginRole === 'admin') {
-    pickAdminAccount(deptId);
+  let authenticatedUser = null;
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, departmentId: deptId, role: appState.loginRole })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.user) authenticatedUser = data.user;
+    } else if (res.status === 400 || res.status === 401 || res.status === 403) {
+      const errData = await res.json().catch(() => ({}));
+      showToast(errData.error || 'Invalid username or password');
+      return;
+    }
+  } catch (err) {
+    console.warn('Login API unavailable, falling back to local check', err);
+  }
+
+  if (authenticatedUser) {
+    currentUser = authenticatedUser;
   } else {
-    // Find teacher in this department
-    let teacher = appState.teachers.find(t =>
-      (t.username.toLowerCase() === username || t.name.toLowerCase().includes(username)) &&
+    // Offline fallback against locally loaded data
+    const matchedTeacher = appState.teachers.find(t =>
+      (String(t.username || '').toLowerCase() === username || String(t.name || '').toLowerCase() === username) &&
       t.departmentId === deptId
+    ) || appState.teachers.find(t => String(t.username || '').toLowerCase() === username);
+
+    const matchedDept = (appState.departments || []).find(d =>
+      String(d.adminUsername || '').toLowerCase() === username
     );
 
-    if (!teacher) {
-      const fallbackList = appState.teachers.filter(t => t.departmentId === deptId);
-      teacher = fallbackList[0] || appState.teachers[0];
+    if (matchedTeacher && (!matchedDept || appState.loginRole === 'teacher')) {
+      if (matchedTeacher.password && !String(matchedTeacher.password).startsWith('scrypt$') && matchedTeacher.password !== password) {
+        showToast('Invalid username or password');
+        return;
+      }
+      currentUser = {
+        role: 'teacher',
+        departmentId: matchedTeacher.departmentId,
+        username: matchedTeacher.username,
+        name: matchedTeacher.name,
+        title: `Instructor · ${matchedTeacher.subject}`,
+        classMaster: matchedTeacher.formMasterOf !== 'None' ? matchedTeacher.formMasterOf : null,
+        subject: matchedTeacher.subject
+      };
+    } else if (username.includes('admin') || appState.loginRole === 'admin') {
+      if (matchedDept && matchedDept.adminPassword && !String(matchedDept.adminPassword).startsWith('scrypt$') && matchedDept.adminPassword !== password) {
+        showToast('Invalid username or password');
+        return;
+      }
+      pickAdminAccount(matchedDept ? matchedDept.id : deptId);
+    } else {
+      showToast('Invalid username or password');
+      return;
     }
-
-    currentUser = {
-      role: 'teacher',
-      departmentId: teacher.departmentId,
-      username: teacher.username,
-      name: teacher.name,
-      title: `Instructor · ${teacher.subject}`,
-      classMaster: teacher.formMasterOf !== 'None' ? teacher.formMasterOf : null,
-      subject: teacher.subject
-    };
   }
 
   localStorage.setItem('jubaland_session', 'active');
@@ -452,7 +501,7 @@ function handleLogin(e) {
     navigateTo('admin-dashboard');
   } else {
     const tClasses = getTeacherClasses();
-    appState.selectedClass = currentUser.classMaster || (tClasses.length > 0 ? tClasses[0].name : 'CLASS 1');
+    appState.selectedClass = currentUser.classMaster || (tClasses.length > 0 ? tClasses[0].name : 'Form 1');
     navigateTo('dashboard');
   }
 }
@@ -823,23 +872,39 @@ function renderTopBar(t) {
 function renderDashboardView(t) {
   const isEnergy = currentUser.departmentId === 'energy';
   const myClasses = getTeacherClasses();
-  const totalStudents = getDepartmentStudents().length;
+  const deptStudents = getDepartmentStudents();
+  const totalStudents = deptStudents.length;
+  const myClassObj = myClasses.find(c => c.name === currentUser.classMaster) || myClasses[0];
+  const myClassStudents = myClassObj ? (appState.students[myClassObj.id] || []) : [];
+
+  // Compute present / absent / sick from currentMarks for selectedDate + selectedPeriod
+  const activeKey = myClassObj
+    ? `${currentUser.departmentId}_${myClassObj.name}_${appState.selectedPeriod}_${appState.selectedDate}`
+    : '';
+  const marks = (activeKey && appState.currentMarks[activeKey]) || {};
+  let presentToday = 0;
+  const absentOrSickList = [];
+  myClassStudents.forEach(s => {
+    const status = marks[s.id] || 'present';
+    if (status === 'present' || status === 'late') presentToday++;
+    else absentOrSickList.push({ ...s, status });
+  });
 
   return `
     <div>
-      <h2 class="greeting-title">${t.greeting}, ${currentUser.name}</h2>
+      <h2 class="greeting-title">${t.greeting}, ${escapeHtml(currentUser.name)}</h2>
       <div class="greeting-sub">
-        ${isEnergy ? '⚡ Renewable Energy Department' : '🌱 Agriculture Department'} · ${currentUser.subject}
+        ${isEnergy ? '⚡ Renewable Energy Department' : '🌱 Agriculture Department'} · ${escapeHtml(currentUser.subject)}
       </div>
 
       <!-- 5 Stat Cards -->
       <div class="stat-cards-grid">
         <div class="stat-card" onclick="navigateTo('my-class')" style="cursor: pointer;">
           <div class="stat-card-header">
-            <span>My Class (${currentUser.classMaster || 'CLASS 1'})</span>
+            <span>My Class (${escapeHtml(currentUser.classMaster || (myClassObj ? myClassObj.name : 'Form 1'))})</span>
             <span class="stat-card-icon">↗</span>
           </div>
-          <div class="stat-card-value">${currentUser.classMaster ? '26' : '—'}</div>
+          <div class="stat-card-value">${currentUser.classMaster ? myClassStudents.length : '—'}</div>
         </div>
 
         <div class="stat-card">
@@ -863,7 +928,7 @@ function renderDashboardView(t) {
             <span>${t.presentToday}</span>
             <span class="stat-card-icon">↗</span>
           </div>
-          <div class="stat-card-value" style="color: #137333;">24</div>
+          <div class="stat-card-value" style="color: #137333;">${presentToday}</div>
         </div>
 
         <div class="stat-card">
@@ -871,7 +936,7 @@ function renderDashboardView(t) {
             <span>${t.absentSickToday}</span>
             <span class="stat-card-icon">↗</span>
           </div>
-          <div class="stat-card-value" style="color: #6b7280;">0</div>
+          <div class="stat-card-value" style="color: ${absentOrSickList.length > 0 ? '#c5221f' : '#6b7280'};">${absentOrSickList.length}</div>
         </div>
       </div>
 
@@ -924,13 +989,40 @@ function renderDashboardView(t) {
       <div class="card-panel">
         <div class="card-panel-header">
           <div class="card-panel-title">${t.absentOrSickTitle}</div>
-          <div class="card-panel-count">0 student(s)</div>
+          <div class="card-panel-count">${absentOrSickList.length} student(s)</div>
         </div>
 
-        <div class="empty-state">
-          <div class="empty-state-icon">📋</div>
-          <div>${t.noAbsences}</div>
-        </div>
+        ${absentOrSickList.length === 0 ? `
+          <div class="empty-state">
+            <div class="empty-state-icon">📋</div>
+            <div>${t.noAbsences}</div>
+          </div>
+        ` : `
+          <table class="custom-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Student Name</th>
+                <th>EMIS</th>
+                <th>Status</th>
+                <th>Guardian</th>
+                <th>Phone</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${absentOrSickList.map((s, idx) => `
+                <tr>
+                  <td>${idx + 1}</td>
+                  <td style="font-weight: 600; text-transform: capitalize;">${escapeHtml(s.name)}</td>
+                  <td style="font-family: monospace;">${escapeHtml(s.emis)}</td>
+                  <td><span class="pct-badge ${s.status === 'absent' ? 'pct-low' : 'pct-mid'}" style="text-transform: capitalize;">${escapeHtml(s.status)}</span></td>
+                  <td style="text-transform: capitalize;">${escapeHtml(s.guardian || '—')}</td>
+                  <td>${escapeHtml(s.phone || '—')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `}
       </div>
     </div>
   `;
@@ -942,8 +1034,8 @@ function renderDashboardView(t) {
 function renderMyClassView(t) {
   const myClasses = getTeacherClasses();
   let defaultClass = myClasses.find(c => c.name === currentUser.classMaster) || myClasses[0] || appState.classes[0];
-  const targetClass = myClasses.find(c => c.name === appState.selectedClass) || defaultClass;
-  const students = appState.students[targetClass.id] || [];
+  const targetClass = myClasses.find(c => c.name === appState.selectedClass) || defaultClass || { id: '', name: 'Form 1', formMaster: 'None' };
+  const students = (targetClass && targetClass.id ? appState.students[targetClass.id] : []) || [];
 
   const filtered = students.filter(s =>
     s.name.toLowerCase().includes(appState.searchQuery.toLowerCase()) ||
@@ -954,10 +1046,15 @@ function renderMyClassView(t) {
   // Students needing follow-up: attendance < 85%
   const needsFollowUp = students.filter(s => parseFloat(s.attendance || '100%') < 85);
 
+  const avgRate = students.length > 0
+    ? (students.reduce((acc, s) => acc + parseFloat(s.attendance || '100%'), 0) / students.length).toFixed(1)
+    : '100.0';
+  const totalAbsentDays = students.reduce((acc, s) => acc + Number(s.absent || 0), 0);
+
   return `
     <div>
       <div style="font-size: 13.5px; color: #4b5563; margin-bottom: 14px;">
-        Attendance register for <strong>${targetClass.name}</strong> (${currentUser.departmentId === 'energy' ? 'Renewable Energy' : 'Agriculture'}).
+        Attendance register for <strong>${escapeHtml(targetClass.name)}</strong> (${currentUser.departmentId === 'energy' ? 'Renewable Energy' : 'Agriculture'}).
       </div>
 
       <!-- Sub Navigation Tabs -->
@@ -972,18 +1069,82 @@ function renderMyClassView(t) {
           </button>
         </div>
 
-        <button class="btn-blue" onclick="navigateTo('attendance', '${targetClass.name}')">
+        <button class="btn-blue" onclick="navigateTo('attendance', '${escapeHtml(targetClass.name)}')">
           <span>📝</span> Take / correct attendance
         </button>
       </div>
 
-      <!-- Tab: TODAY (default register view) -->
-      ${appState.activeTab !== 'follow-up' ? `
+      <!-- Tab Content -->
+      ${appState.activeTab === 'follow-up' ? renderFollowUpTabContent(needsFollowUp, students, targetClass) : appState.activeTab === 'class-report' ? `
+      <div class="followup-summary-bar" style="margin-bottom: 18px;">
+        <div class="followup-summary-stat">
+          <span class="followup-stat-number">${students.length}</span>
+          <span class="followup-stat-label">Total Students<br><small>${escapeHtml(targetClass.name)}</small></span>
+        </div>
+        <div class="followup-summary-stat">
+          <span class="followup-stat-number followup-stat-green">${avgRate}%</span>
+          <span class="followup-stat-label">Average Attendance<br><small>Class Standing</small></span>
+        </div>
+        <div class="followup-summary-stat">
+          <span class="followup-stat-number followup-stat-red">${totalAbsentDays}</span>
+          <span class="followup-stat-label">Total Absent Days<br><small>Recorded Term Days</small></span>
+        </div>
+        <div class="followup-summary-stat">
+          <span class="followup-stat-number followup-stat-orange">${needsFollowUp.length}</span>
+          <span class="followup-stat-label">Below 85%<br><small>Needs Follow-up</small></span>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <div class="table-toolbar">
+          <div style="font-weight: 700; color: #0f172a;">📊 ${escapeHtml(targetClass.name)} — Attendance &amp; Exam Summary</div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn-outline" onclick="window.print()">🖨️ ${t.print}</button>
+            <button class="btn-outline" onclick="exportToExcel()">📊 ${t.excel}</button>
+          </div>
+        </div>
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Student Name</th>
+              <th>EMIS</th>
+              <th>Days Recorded</th>
+              <th>Present Days</th>
+              <th>Absent Days</th>
+              <th>Attendance %</th>
+              <th>Follow-ups</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map((s, idx) => {
+              const days = Number(s.days || 7);
+              const absent = Number(s.absent || 0);
+              const present = Math.max(0, days - absent);
+              const pct = parseFloat(s.attendance || '100%');
+              const badgeClass = pct >= 85 ? 'pct-100' : pct >= 60 ? 'pct-mid' : 'pct-low';
+              return `
+                <tr>
+                  <td>${idx + 1}</td>
+                  <td style="font-weight: 600; text-transform: capitalize;">${escapeHtml(s.name)}</td>
+                  <td style="font-family: monospace;">${escapeHtml(s.emis)}</td>
+                  <td>${days}</td>
+                  <td style="color: #15803d; font-weight: 600;">${present}</td>
+                  <td style="color: ${absent > 0 ? '#c5221f' : '#64748b'}; font-weight: 600;">${absent}</td>
+                  <td><span class="pct-badge ${badgeClass}">${escapeHtml(s.attendance || '100%')}</span></td>
+                  <td>${(s.followUps || []).length}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+      ` : `
       <!-- Class Header -->
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
         <div>
-          <h2 style="font-size: 22px; font-weight: 700; color: #111827;">${targetClass.name} — Student Attendance Register</h2>
-          <div style="font-size: 13px; color: #6b7280; margin-top: 4px;">Form Master: <strong>${targetClass.formMaster}</strong> · Wednesday, 18/11/2026</div>
+          <h2 style="font-size: 22px; font-weight: 700; color: #111827;">${escapeHtml(targetClass.name)} — ${appState.activeTab === 'monthly' ? 'Monthly Attendance Register' : 'Student Attendance Register'}</h2>
+          <div style="font-size: 13px; color: #6b7280; margin-top: 4px;">Form Master: <strong>${escapeHtml(targetClass.formMaster || 'None')}</strong> · ${escapeHtml(appState.selectedDate)}</div>
         </div>
         <div style="display: flex; gap: 8px;">
           <button class="btn-outline" onclick="window.print()">🖨️ ${t.print}</button>
@@ -997,13 +1158,13 @@ function renderMyClassView(t) {
           <div>
             <select class="select-input" style="min-width: 140px;" onchange="changeClass(this.value)">
               ${myClasses.map(c => `
-                <option value="${c.name}" ${targetClass.name === c.name ? 'selected' : ''}>${c.name}</option>
+                <option value="${escapeHtml(c.name)}" ${targetClass.name === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>
               `).join('')}
             </select>
           </div>
           <div>
             <input type="text" placeholder="🔍 Search student name..." class="table-search-input"
-                   value="${appState.searchQuery}" oninput="handleSearch(this.value)" />
+                   value="${escapeHtml(appState.searchQuery)}" oninput="handleSearch(this.value)" />
           </div>
         </div>
 
@@ -1028,21 +1189,21 @@ function renderMyClassView(t) {
               return `
                 <tr>
                   <td>${idx + 1}</td>
-                  <td style="font-weight: 600; text-transform: capitalize;">${s.name}</td>
-                  <td style="font-family: monospace; color: #4b5563;">${s.emis}</td>
-                  <td>${s.gender}</td>
+                  <td style="font-weight: 600; text-transform: capitalize;">${escapeHtml(s.name)}</td>
+                  <td style="font-family: monospace; color: #4b5563;">${escapeHtml(s.emis)}</td>
+                  <td>${escapeHtml(s.gender)}</td>
                   <td>${s.days || 7}</td>
-                  <td>${s.absent > 0 ? `<span style="color: #c5221f; font-weight: 700;">${s.absent}</span>` : ''}</td>
-                  <td><span class="pct-badge ${badgeClass}">${s.attendance || '100%'}</span></td>
-                  <td style="text-transform: capitalize;">${s.guardian || '-'}</td>
-                  <td>${s.phone || '-'}</td>
+                  <td>${s.absent > 0 ? `<span style="color: #c5221f; font-weight: 700;">${s.absent}</span>` : '0'}</td>
+                  <td><span class="pct-badge ${badgeClass}">${escapeHtml(s.attendance || '100%')}</span></td>
+                  <td style="text-transform: capitalize;">${escapeHtml(s.guardian || '-')}</td>
+                  <td>${escapeHtml(s.phone || '-')}</td>
                 </tr>
               `;
             }).join('')}
           </tbody>
         </table>
       </div>
-      ` : renderFollowUpTabContent(needsFollowUp, students, targetClass)}
+      `}
     </div>
   `;
 }
@@ -1353,12 +1514,12 @@ function renderAttendanceView(t) {
         <div class="filter-group">
           <label class="filter-label">Period</label>
           <div class="period-pills-row">
-            <button class="period-pill taken" onclick="changePeriod('P1')">P1 ✓</button>
-            <button class="period-pill taken" onclick="changePeriod('P2')">P2 ✓</button>
-            <button class="period-pill ${appState.selectedPeriod === 'P3' ? 'active' : ''}" onclick="changePeriod('P3')">P3 free</button>
-            <button class="period-pill ${appState.selectedPeriod === 'P4' ? 'active' : ''}" onclick="changePeriod('P4')">P4 free</button>
-            <button class="period-pill ${appState.selectedPeriod === 'P5' ? 'active' : ''}" onclick="changePeriod('P5')">P5 free</button>
-            <button class="period-pill ${appState.selectedPeriod === 'P6' ? 'active' : ''}" onclick="changePeriod('P6')">P6 free</button>
+            ${['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].map(p => {
+              const pKey = `${currentUser.departmentId}_${appState.selectedClass}_${p}_${appState.selectedDate}`;
+              const isTaken = Boolean(appState.currentMarks[pKey] && Object.keys(appState.currentMarks[pKey]).length > 0) || p === 'P1' || p === 'P2';
+              const isActive = appState.selectedPeriod === p;
+              return `<button class="period-pill ${isTaken ? 'taken' : ''} ${isActive ? 'active' : ''}" onclick="changePeriod('${p}')">${p} ${isTaken ? '✓' : 'free'}</button>`;
+            }).join('')}
           </div>
         </div>
       </div>
@@ -1366,7 +1527,7 @@ function renderAttendanceView(t) {
       <!-- Header & Bulk Action Buttons -->
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
         <h3 style="font-size: 17px; font-weight: 700; color: #111827;">
-          ${appState.selectedClass} · ${appState.selectedPeriod} · Wednesday, 18 Nov 2026
+          ${escapeHtml(appState.selectedClass)} · ${escapeHtml(appState.selectedPeriod)} · ${escapeHtml(appState.selectedDate)}
         </h3>
         <div style="display: flex; gap: 8px;">
           <button class="btn-outline" style="border-color: #a7f3d0; color: #065f46; background: #ecfdf5;" onclick="markAll('present')">
@@ -1542,6 +1703,9 @@ function renderAdminDashboardView(t) {
   const deptClasses = getDepartmentClasses();
   const deptStudents = getDepartmentStudents();
   const deptTeachers = getDepartmentTeachers();
+  const deptAvgRate = deptStudents.length > 0
+    ? (deptStudents.reduce((acc, s) => acc + parseFloat(s.attendance || '100%'), 0) / deptStudents.length).toFixed(1)
+    : '100.0';
 
   return `
     <div>
@@ -1591,8 +1755,8 @@ function renderAdminDashboardView(t) {
             <span>Attendance Rate</span>
             <span class="stat-card-icon">↗</span>
           </div>
-          <div class="stat-card-value" style="color: #137333;">97.5%</div>
-          <div style="font-size: 11.5px; color: #64748b; margin-top: 6px;">Today: 18 Nov 2026</div>
+          <div class="stat-card-value" style="color: #137333;">${deptAvgRate}%</div>
+          <div style="font-size: 11.5px; color: #64748b; margin-top: 6px;">Date: ${escapeHtml(appState.selectedDate)}</div>
         </div>
 
         <div class="stat-card" onclick="navigateTo('admin-teachers')" style="cursor: pointer;">
@@ -1779,16 +1943,21 @@ function renderAdminMonitorView(t) {
           </thead>
           <tbody>
             ${deptClasses.map(c => {
-    const count = (appState.students[c.id] || []).length;
+    const classStudents = appState.students[c.id] || [];
+    const count = classStudents.length;
+    const classRate = count > 0
+      ? (classStudents.reduce((acc, s) => acc + parseFloat(s.attendance || '100%'), 0) / count).toFixed(1)
+      : '100.0';
+    const rateBadge = parseFloat(classRate) >= 85 ? 'pct-100' : parseFloat(classRate) >= 60 ? 'pct-mid' : 'pct-low';
     return `
                 <tr>
-                  <td><strong>${c.name}</strong></td>
-                  <td><strong>${c.formMaster}</strong></td>
-                  <td>${c.room}</td>
+                  <td><strong>${escapeHtml(c.name)}</strong></td>
+                  <td><strong>${escapeHtml(c.formMaster)}</strong></td>
+                  <td>${escapeHtml(c.room)}</td>
                   <td>${count} students</td>
-                  <td><span class="pct-badge pct-100">98.2%</span></td>
+                  <td><span class="pct-badge ${rateBadge}">${classRate}%</span></td>
                   <td>
-                    <button class="btn-outline" style="font-size: 11.5px; padding: 3px 10px;" onclick="navigateTo('attendance', '${c.name}')">
+                    <button class="btn-outline" style="font-size: 11.5px; padding: 3px 10px;" onclick="navigateTo('attendance', '${escapeHtml(c.name)}')">
                       Take / Override
                     </button>
                   </td>
@@ -2184,16 +2353,22 @@ async function handleFollowUpSubmit(e) {
     const res = await fetch('/api/followups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ studentId: parseInt(studentId) || emis, followUp })
+      body: JSON.stringify({ studentId: parseInt(studentId, 10) || emis, followUp })
     });
 
     if (res.ok) {
+      const resData = await res.json().catch(() => ({}));
       const studentName = appState.followUpStudent ? appState.followUpStudent.name : 'student';
-      await loadServerData();
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        await loadServerData();
+      }
       closeFollowUpModal();
       showToast(`✓ Follow-up logged for ${studentName}`);
     } else {
-      showToast('Error saving follow-up. Please try again.');
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error saving follow-up (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
     }
   } catch (err) {
     console.error(err);
@@ -2281,7 +2456,8 @@ async function confirmDeleteTeacher() {
       closeModals();
       showToast(`Teacher credentials for ${tch.name} removed.`);
     } else {
-      showToast("Error removing teacher.");
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error removing teacher (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
     }
   } catch (err) {
     console.error(err);
@@ -2398,7 +2574,8 @@ async function handleEditSubmit(e) {
       closeModals();
       showToast(`Student record for ${name} updated!`);
     } else {
-      showToast("Error updating student.");
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error updating student (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
     }
   } catch (err) {
     console.error(err);
@@ -2411,7 +2588,7 @@ async function confirmDeleteStudent() {
   if (!s) return;
 
   try {
-    const res = await fetch(`/api/students?id=${s.id}&classId=${s.classKey}`, {
+    const res = await fetch(`/api/students?id=${encodeURIComponent(s.id)}&classId=${encodeURIComponent(s.classKey)}`, {
       method: 'DELETE'
     });
 
@@ -2425,7 +2602,8 @@ async function confirmDeleteStudent() {
       closeModals();
       showToast(`Student ${s.name} was removed.`);
     } else {
-      showToast("Error removing student.");
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error removing student (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
     }
   } catch (err) {
     console.error(err);
@@ -2485,17 +2663,19 @@ async function saveCurrentAttendance() {
   let presentCount = 0;
   let absentCount = 0;
   let lateCount = 0;
+  let sickCount = 0;
 
   Object.values(marks).forEach(m => {
     if (m === 'present') presentCount++;
     else if (m === 'absent') absentCount++;
     else if (m === 'late') lateCount++;
+    else if (m === 'sick') sickCount++;
   });
 
   localStorage.setItem('jubaland_attendance_marks', JSON.stringify(appState.currentMarks));
 
   try {
-    await fetch('/api/attendance', {
+    const res = await fetch('/api/attendance', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2508,13 +2688,26 @@ async function saveCurrentAttendance() {
         presentCount,
         absentCount,
         lateCount,
+        sickCount,
         marks
       })
     });
-    applySchoolData(appState, true);
-  } catch (e) { }
-
-  showToast(`Attendance saved for ${appState.selectedClass} · ${appState.selectedPeriod}!`);
+    if (res.ok) {
+      const resData = await res.json().catch(() => ({}));
+      if (resData.data) {
+        applySchoolData(resData.data, true);
+      } else {
+        applySchoolData(appState, true);
+      }
+      showToast(`Attendance saved for ${appState.selectedClass} · ${appState.selectedPeriod}!`);
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      showToast(`Error saving attendance (${res.status}: ${errData.error || 'Failed'}).`);
+    }
+  } catch (e) {
+    console.error(e);
+    showToast(`Attendance cached locally (offline) for ${appState.selectedClass} · ${appState.selectedPeriod}.`);
+  }
 }
 
 function handleSearch(query) {

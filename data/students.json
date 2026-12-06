@@ -170,7 +170,7 @@
     },
     {
       "id": "T8266",
-      "username": "ismail5",
+      "username": "ismail.ali",
       "password": "password123",
       "departmentId": "energy",
       "name": "ismail ali",
@@ -1566,14 +1566,14 @@
         "gender": "Female",
         "guardian": "xuseen shire",
         "phone": "619447700",
-        "class": "AG-F1",
+        "class": "Form 1",
         "attendance": "100%",
         "days": 7,
         "absent": 0,
         "reports": [
           {
             "studentId": "jubaland-424",
-            "class": "AG-F1",
+            "class": "Form 1",
             "dateRange": {
               "from": "2026-10-21",
               "to": "2026-11-19"
@@ -1603,7 +1603,7 @@
         "examResults": [
           {
             "studentId": "jubaland-424",
-            "class": "AG-F1",
+            "class": "Form 1",
             "exam": "Midterm",
             "year": "2026/2027",
             "formMaster": "Jibril Mohamed Sheikh",

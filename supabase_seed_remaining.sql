@@ -94,7 +94,7 @@ BEGIN
     (222, 'jubaland-222', 'Level 4', '{"from":"2026-10-21","to":"2026-11-19"}'::jsonb, '{"name":"aadan warsame","phone":"618112233"}'::jsonb, '100%', 7, 7, 0, 0, 0, '[]'::jsonb, '[]'::jsonb),
     (223, 'jubaland-223', 'Level 4', '{"from":"2026-10-21","to":"2026-11-19"}'::jsonb, '{"name":"cismaan faarax","phone":"617334455"}'::jsonb, '100%', 7, 7, 0, 0, 0, '[]'::jsonb, '[]'::jsonb),
     (224, 'jubaland-224', 'Level 4', '{"from":"2026-10-21","to":"2026-11-19"}'::jsonb, '{"name":"saalax cabdi","phone":"619445566"}'::jsonb, '100%', 7, 7, 0, 0, 0, '[]'::jsonb, '[]'::jsonb),
-    (424, 'jubaland-424', 'AG-F1', '{"from":"2026-10-21","to":"2026-11-19"}'::jsonb, '{"name":"xuseen shire","phone":"619447700"}'::jsonb, '100%', 7, 7, 0, 0, 0, '[]'::jsonb, '[]'::jsonb)
+    (424, 'jubaland-424', 'Form 1', '{"from":"2026-10-21","to":"2026-11-19"}'::jsonb, '{"name":"xuseen shire","phone":"619447700"}'::jsonb, '100%', 7, 7, 0, 0, 0, '[]'::jsonb, '[]'::jsonb)
   ) AS t(student_id, student_emis, class_name, date_range, guardian, attendance, days_recorded, present_days, absent_days, sick_days, late_periods, monthly, day_by_day)
   LOOP
     v_total := v_total + 1;
@@ -174,7 +174,7 @@ BEGIN
     (222, 'jubaland-222', 'Level 4', 'Midterm', '2026/2027', 'Jibril Mohamed Sheikh', '{"CARABI":null,"CILMIBULSHO":null,"ENGLISH":null,"SAYNIS":null,"SOOMALI":null,"TARBIYO":null,"XISAAB":null}'::jsonb, 0, NULL::numeric, NULL::integer, 'Result data as displayed in the class results page'),
     (223, 'jubaland-223', 'Level 4', 'Midterm', '2026/2027', 'Jibril Mohamed Sheikh', '{"CARABI":null,"CILMIBULSHO":null,"ENGLISH":null,"SAYNIS":null,"SOOMALI":null,"TARBIYO":null,"XISAAB":null}'::jsonb, 0, NULL::numeric, NULL::integer, 'Result data as displayed in the class results page'),
     (224, 'jubaland-224', 'Level 4', 'Midterm', '2026/2027', 'Jibril Mohamed Sheikh', '{"CARABI":null,"CILMIBULSHO":null,"ENGLISH":null,"SAYNIS":null,"SOOMALI":null,"TARBIYO":null,"XISAAB":null}'::jsonb, 0, NULL::numeric, NULL::integer, 'Result data as displayed in the class results page'),
-    (424, 'jubaland-424', 'AG-F1', 'Midterm', '2026/2027', 'Jibril Mohamed Sheikh', '{"CARABI":null,"CILMIBULSHO":null,"ENGLISH":null,"SAYNIS":null,"SOOMALI":null,"TARBIYO":null,"XISAAB":null}'::jsonb, 0, NULL::numeric, NULL::integer, 'Result data as displayed in the class results page')
+    (424, 'jubaland-424', 'Form 1', 'Midterm', '2026/2027', 'Jibril Mohamed Sheikh', '{"CARABI":null,"CILMIBULSHO":null,"ENGLISH":null,"SAYNIS":null,"SOOMALI":null,"TARBIYO":null,"XISAAB":null}'::jsonb, 0, NULL::numeric, NULL::integer, 'Result data as displayed in the class results page')
   ) AS t(student_id, student_emis, class_name, exam, academic_year, form_master, subjects, total, percentage, rank, remarks)
   LOOP
     v_total := v_total + 1;

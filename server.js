@@ -2,7 +2,6 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const url = require('url');
 const os = require('os');
 const crypto = require('crypto');
 
@@ -14,14 +13,37 @@ let activeDataDir = (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
   ? TMP_DATA_DIR
   : BUNDLED_DATA_DIR;
 
-const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
-const SUPABASE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_SECRET_KEY ||
-  process.env.SUPABASE_KEY ||
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  '';
+function cleanEnvVal(val) {
+  return String(val || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+const SUPABASE_URL_CANDIDATES = [
+  ['SUPABASE_URL', process.env.SUPABASE_URL],
+  ['NEXT_PUBLIC_SUPABASE_URL', process.env.NEXT_PUBLIC_SUPABASE_URL]
+];
+const matchedUrlEntry = SUPABASE_URL_CANDIDATES.find(([, v]) => cleanEnvVal(v));
+const SUPABASE_URL_SOURCE = matchedUrlEntry ? matchedUrlEntry[0] : 'none';
+const SUPABASE_URL = (matchedUrlEntry ? cleanEnvVal(matchedUrlEntry[1]) : '').replace(/\/+$/, '');
+
+const SUPABASE_KEY_CANDIDATES = [
+  ['SUPABASE_SERVICE_ROLE_KEY', process.env.SUPABASE_SERVICE_ROLE_KEY],
+  ['SUPABASE_SECRET_KEY', process.env.SUPABASE_SECRET_KEY],
+  ['SUPABASE_KEY', process.env.SUPABASE_KEY],
+  ['SUPABASE_ANON_KEY', process.env.SUPABASE_ANON_KEY],
+  ['NEXT_PUBLIC_SUPABASE_ANON_KEY', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY]
+];
+const matchedKeyEntry = SUPABASE_KEY_CANDIDATES.find(([, v]) => cleanEnvVal(v));
+const SUPABASE_KEY_SOURCE = matchedKeyEntry ? matchedKeyEntry[0] : 'none';
+const SUPABASE_KEY = matchedKeyEntry ? cleanEnvVal(matchedKeyEntry[1]) : '';
+
+function isJwtApiKey(key) {
+  return Boolean(key) && !key.startsWith('sb_secret_') && !key.startsWith('sb_publishable_') && key.split('.').length === 3;
+}
+
+function getSupabaseHost() {
+  if (!SUPABASE_URL) return '';
+  try { return new URL(SUPABASE_URL).host; } catch (e) { return SUPABASE_URL; }
+}
 
 const DATA_FILE = path.join(BUNDLED_DATA_DIR, 'students.json');
 const ATTENDANCE_FILE = path.join(BUNDLED_DATA_DIR, 'attendance.json');
@@ -48,6 +70,26 @@ function hashPassword(plain) {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(String(plain || 'password123'), salt, 32).toString('hex');
   return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(plain, stored) {
+  const candidate = String(plain || '');
+  const saved = String(stored || '');
+  if (!saved) return false;
+  if (saved.startsWith('scrypt$')) {
+    const parts = saved.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    try {
+      const derived = crypto.scryptSync(candidate, salt, 32);
+      const expected = Buffer.from(expectedHex, 'hex');
+      if (derived.length !== expected.length) return false;
+      return crypto.timingSafeEqual(derived, expected);
+    } catch (e) {
+      return false;
+    }
+  }
+  return candidate === saved;
 }
 
 function resolveDataPath(filePath) {
@@ -126,14 +168,29 @@ function sendJson(res, status, data) {
 // ============================================================================
 // Supabase PostgREST Helpers
 // ============================================================================
-async function pgRequest(table, { method = 'GET', query = '', body = undefined, prefer = '' } = {}) {
-  const urlStr = `${SUPABASE_URL}/rest/v1/${table}${query ? '?' + query : ''}`;
+function buildSupabaseHeaders({ method = 'GET', prefer = '' } = {}) {
   const headers = {
     'apikey': SUPABASE_KEY,
-    'Authorization': `Bearer ${SUPABASE_KEY}`,
     'Content-Type': 'application/json'
   };
+  // New sb_secret_ / sb_publishable_ keys are not JWTs; sending them in
+  // Authorization: Bearer causes Supabase's gateway to return 401 Invalid API key.
+  if (isJwtApiKey(SUPABASE_KEY)) {
+    headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+  }
+  const upperMethod = String(method || 'GET').toUpperCase();
+  if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+    headers['Accept-Profile'] = 'public';
+  } else {
+    headers['Content-Profile'] = 'public';
+  }
   if (prefer) headers['Prefer'] = prefer;
+  return headers;
+}
+
+async function pgRequest(table, { method = 'GET', query = '', body = undefined, prefer = '' } = {}) {
+  const urlStr = `${SUPABASE_URL}/rest/v1/${table}${query ? '?' + query : ''}`;
+  const headers = buildSupabaseHeaders({ method, prefer });
 
   const res = await fetch(urlStr, {
     method,
@@ -142,7 +199,13 @@ async function pgRequest(table, { method = 'GET', query = '', body = undefined, 
   });
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(`Supabase Postgres ${method} ${table} failed (${res.status}): ${text}`);
+    const host = getSupabaseHost();
+    const hint = res.status === 404 && text.includes('PGRST205')
+      ? ` [host=${host}, keySource=${SUPABASE_KEY_SOURCE}; verify SUPABASE_URL matches the project where supabase_migration.sql ran and public schema is exposed with GRANTs]`
+      : res.status === 401
+        ? ` [host=${host}, keySource=${SUPABASE_KEY_SOURCE}; verify SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY]`
+        : '';
+    throw new Error(`Supabase Postgres ${method} ${table} failed (${res.status}): ${text}${hint}`);
   }
   return text ? JSON.parse(text) : null;
 }
@@ -183,6 +246,37 @@ function mapTeacherRow(t) {
   };
 }
 
+function mapFollowUpRow(f) {
+  const rawNotes = String(f.notes || '');
+  let contactMethod = '';
+  let contactPerson = '';
+  let teacher = '';
+  const remainingParts = [];
+
+  for (const part of rawNotes.split(' · ')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('Method: ')) contactMethod = trimmed.slice(8).trim();
+    else if (trimmed.startsWith('Contact: ')) contactPerson = trimmed.slice(9).trim();
+    else if (trimmed.startsWith('By: ')) teacher = trimmed.slice(4).trim();
+    else remainingParts.push(trimmed);
+  }
+
+  const status = f.status || 'Pending';
+  return {
+    id: f.id,
+    date: f.followup_date || '',
+    action: f.action || '',
+    outcome: f.action || '',
+    status,
+    resolved: status.toLowerCase() === 'resolved',
+    contactMethod: contactMethod || 'Phone Call',
+    contactPerson,
+    teacher,
+    notes: remainingParts.join(' · ')
+  };
+}
+
 async function fetchAllSchoolDataFromPg() {
   const [
     deptRows,
@@ -193,7 +287,8 @@ async function fetchAllSchoolDataFromPg() {
     historyRows,
     reportRows,
     followUpRows,
-    examRows
+    examRows,
+    attendanceRows
   ] = await Promise.all([
     pgRequest('departments', { query: 'select=*&order=id.asc' }),
     pgRequest('classes', { query: 'select=*&order=id.asc' }),
@@ -203,7 +298,8 @@ async function fetchAllSchoolDataFromPg() {
     pgRequest('attendance_history', { query: 'select=*&order=id.asc' }),
     pgRequest('student_reports', { query: 'select=*&order=id.asc' }),
     pgRequest('student_followups', { query: 'select=*&order=id.asc' }),
-    pgRequest('exam_results', { query: 'select=*&order=id.asc' })
+    pgRequest('exam_results', { query: 'select=*&order=id.asc' }),
+    pgRequest('attendance_records', { query: 'select=record_key,marks' })
   ]);
 
   const departments = (deptRows || []).map(dep => ({
@@ -255,13 +351,7 @@ async function fetchAllSchoolDataFromPg() {
   for (const f of followUpRows || []) {
     const key = String(f.student_id || f.student_emis);
     if (!followUpsByStu.has(key)) followUpsByStu.set(key, []);
-    followUpsByStu.get(key).push({
-      id: f.id,
-      date: f.followup_date || '',
-      action: f.action || '',
-      status: f.status || 'Pending',
-      notes: f.notes || ''
-    });
+    followUpsByStu.get(key).push(mapFollowUpRow(f));
   }
 
   const examsByStu = new Map();
@@ -290,13 +380,12 @@ async function fetchAllSchoolDataFromPg() {
   for (const s of studentRows || []) {
     if (!students[s.class_id]) students[s.class_id] = [];
     const stuKey = String(s.id);
+    const emisKey = s.emis ? String(s.emis) : '';
+    const stuReports = reportsByStu.get(stuKey) || (emisKey ? reportsByStu.get(emisKey) : null) || [];
+    const stuFollowUps = followUpsByStu.get(stuKey) || (emisKey ? followUpsByStu.get(emisKey) : null) || [];
+    const stuExams = examsByStu.get(stuKey) || (emisKey ? examsByStu.get(emisKey) : null) || [];
     students[s.class_id].push(
-      mapStudentRow(
-        s,
-        reportsByStu.get(stuKey) || [],
-        followUpsByStu.get(stuKey) || [],
-        examsByStu.get(stuKey) || []
-      )
+      mapStudentRow(s, stuReports, stuFollowUps, stuExams)
     );
   }
 
@@ -337,7 +426,14 @@ async function fetchAllSchoolDataFromPg() {
     });
   }
 
-  return { departments, classes, teachers, students, teacherActivity, history };
+  const attendanceRecords = {};
+  for (const ar of attendanceRows || []) {
+    if (ar.record_key) {
+      attendanceRecords[ar.record_key] = ar.marks || {};
+    }
+  }
+
+  return { departments, classes, teachers, students, teacherActivity, history, attendanceRecords };
 }
 
 async function resolveStudentInPg(studentIdOrEmis) {
@@ -377,8 +473,12 @@ function findStudentInJson(data, studentId) {
 // Main Request Handler
 // ============================================================================
 async function handleRequest(req, res) {
-  const parsedUrl = url.parse(req.url, true);
-  const pathname = parsedUrl.pathname;
+  const whatwgUrl = new URL(req.url || '/', 'http://localhost');
+  const pathname = whatwgUrl.pathname;
+  const parsedUrl = {
+    pathname,
+    query: Object.fromEntries(whatwgUrl.searchParams.entries())
+  };
 
   // CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -403,10 +503,20 @@ async function handleRequest(req, res) {
   }
 
   // --- Static File Serving ---
-  let filePath = path.join(PUBLIC_DIR, pathname === '/' ? 'index.html' : pathname);
+  let safePath = '/';
+  try {
+    safePath = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+  } catch (e) {
+    safePath = '/index.html';
+  }
+  const publicRoot = path.resolve(PUBLIC_DIR);
+  let filePath = path.resolve(publicRoot, safePath.replace(/^\/+/, ''));
+  if (!filePath.startsWith(publicRoot + path.sep) && filePath !== publicRoot) {
+    filePath = path.join(publicRoot, 'index.html');
+  }
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
-      filePath = path.join(PUBLIC_DIR, 'index.html');
+      filePath = path.join(publicRoot, 'index.html');
     }
 
     const ext = path.extname(filePath).toLowerCase();
@@ -427,6 +537,40 @@ async function handleRequest(req, res) {
 async function handleApiRequest(req, res, parsedUrl, pathname) {
   const usePg = hasSupabase();
 
+  // 0. GET /api/health - Safe diagnostic info (never exposes API keys)
+  if (pathname === '/api/health' && req.method === 'GET') {
+    const keyFormat = !SUPABASE_KEY
+      ? 'none'
+      : SUPABASE_KEY.startsWith('sb_secret_')
+        ? 'sb_secret'
+        : SUPABASE_KEY.startsWith('sb_publishable_')
+          ? 'sb_publishable'
+          : isJwtApiKey(SUPABASE_KEY)
+            ? 'jwt'
+            : 'unknown';
+
+    const report = {
+      ok: true,
+      storageBackend: usePg ? 'supabase-postgres' : 'local-json',
+      supabaseHost: getSupabaseHost() || null,
+      urlSource: SUPABASE_URL_SOURCE,
+      keySource: SUPABASE_KEY_SOURCE,
+      keyFormat,
+      teachersCheck: null
+    };
+
+    if (usePg) {
+      try {
+        await pgRequest('teachers', { query: 'select=id&limit=1' });
+        report.teachersCheck = { ok: true, status: 200 };
+      } catch (err) {
+        report.ok = false;
+        report.teachersCheck = { ok: false, error: err.message };
+      }
+    }
+    return sendJson(res, report.ok ? 200 : 500, report);
+  }
+
   // 1. GET /api/data
   if (pathname === '/api/data' && req.method === 'GET') {
     if (usePg) {
@@ -434,7 +578,129 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       return sendJson(res, 200, data);
     }
     const data = readJsonFile(DATA_FILE, {});
-    return sendJson(res, 200, data);
+    const records = readJsonFile(ATTENDANCE_FILE, {});
+    const attendanceRecords = {};
+    for (const [k, rec] of Object.entries(records || {})) {
+      attendanceRecords[k] = (rec && rec.marks) ? rec.marks : (rec || {});
+    }
+    return sendJson(res, 200, { ...data, attendanceRecords });
+  }
+
+  // 1B. POST /api/login - Verify admin or teacher credentials
+  if (pathname === '/api/login' && req.method === 'POST') {
+    let payload;
+    try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+
+    const username = String(payload.username || '').trim().toLowerCase();
+    const password = String(payload.password || '').trim();
+    const deptId = String(payload.departmentId || '').trim();
+
+    if (!username || !password) {
+      return sendJson(res, 400, { error: 'Username and password are required' });
+    }
+
+    if (usePg) {
+      const [deptRows, teacherRows] = await Promise.all([
+        pgRequest('departments', { query: 'select=*' }),
+        pgRequest('teachers', { query: 'select=*' })
+      ]);
+
+      const dept = (deptRows || []).find(d =>
+        String(d.admin_username || '').toLowerCase() === username &&
+        (!deptId || d.id === deptId)
+      );
+      if (dept) {
+        if (!verifyPassword(password, dept.admin_password)) {
+          return sendJson(res, 401, { error: 'Invalid username or password' });
+        }
+        return sendJson(res, 200, {
+          success: true,
+          user: {
+            role: 'admin',
+            departmentId: dept.id,
+            username: dept.admin_username,
+            name: dept.head || dept.name,
+            title: `Head of ${dept.name}`,
+            classMaster: null,
+            subject: dept.id === 'energy' ? 'Renewable Energy' : 'Agriculture'
+          }
+        });
+      }
+
+      const teacher = (teacherRows || []).find(t =>
+        String(t.username || '').toLowerCase() === username &&
+        (!deptId || t.department_id === deptId)
+      ) || (teacherRows || []).find(t => String(t.username || '').toLowerCase() === username);
+
+      if (teacher) {
+        if (!verifyPassword(password, teacher.password)) {
+          return sendJson(res, 401, { error: 'Invalid username or password' });
+        }
+        return sendJson(res, 200, {
+          success: true,
+          user: {
+            role: 'teacher',
+            departmentId: teacher.department_id,
+            username: teacher.username,
+            name: teacher.name,
+            title: `Instructor · ${teacher.subject || 'Instructor'}`,
+            classMaster: teacher.form_master_of && teacher.form_master_of !== 'None' ? teacher.form_master_of : null,
+            subject: teacher.subject || 'Instructor'
+          }
+        });
+      }
+
+      return sendJson(res, 401, { error: 'Invalid username or password' });
+    }
+
+    const data = readJsonFile(DATA_FILE, {});
+    const dept = (data.departments || []).find(d =>
+      String(d.adminUsername || '').toLowerCase() === username &&
+      (!deptId || d.id === deptId)
+    );
+    if (dept) {
+      if (!verifyPassword(password, dept.adminPassword)) {
+        return sendJson(res, 401, { error: 'Invalid username or password' });
+      }
+      return sendJson(res, 200, {
+        success: true,
+        user: {
+          role: 'admin',
+          departmentId: dept.id,
+          username: dept.adminUsername,
+          name: dept.head || dept.name,
+          title: `Head of ${dept.name}`,
+          classMaster: null,
+          subject: dept.id === 'energy' ? 'Renewable Energy' : 'Agriculture'
+        }
+      });
+    }
+
+    const teachers = data.teachers || [];
+    const teacher = teachers.find(t =>
+      String(t.username || '').toLowerCase() === username &&
+      (!deptId || t.departmentId === deptId)
+    ) || teachers.find(t => String(t.username || '').toLowerCase() === username);
+
+    if (teacher) {
+      if (!verifyPassword(password, teacher.password)) {
+        return sendJson(res, 401, { error: 'Invalid username or password' });
+      }
+      return sendJson(res, 200, {
+        success: true,
+        user: {
+          role: 'teacher',
+          departmentId: teacher.departmentId,
+          username: teacher.username,
+          name: teacher.name,
+          title: `Instructor · ${teacher.subject || 'Instructor'}`,
+          classMaster: teacher.formMasterOf && teacher.formMasterOf !== 'None' ? teacher.formMasterOf : null,
+          subject: teacher.subject || 'Instructor'
+        }
+      });
+    }
+
+    return sendJson(res, 401, { error: 'Invalid username or password' });
   }
 
   // 2. POST /api/students - Register a new student
@@ -442,10 +708,19 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     let payload;
     try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
 
+    const studentName = (payload.name || '').trim().toLowerCase();
+    if (!studentName) return sendJson(res, 400, { error: 'Student name is required' });
+
     const rawClassId = (payload.classId || 'Form 1').trim();
     const deptId = payload.departmentId || 'energy';
+    const emis = payload.emis ? payload.emis.trim() : `jubaland-${Math.random().toString(36).substring(2, 7)}`;
 
     if (usePg) {
+      const existingEmis = await pgRequest('students', { query: `select=id&emis=eq.${encodeURIComponent(emis)}&limit=1` });
+      if (existingEmis && existingEmis.length > 0) {
+        return sendJson(res, 409, { error: `EMIS "${emis}" is already registered to another student` });
+      }
+
       const allClasses = await pgRequest('classes', { query: 'select=*' });
       let targetClass =
         (allClasses || []).find(c => c.id === rawClassId) ||
@@ -461,8 +736,8 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
         department_id: resolvedDeptId,
         class_id: classKey,
         class_name: resolvedClassName,
-        name: (payload.name || '').trim().toLowerCase(),
-        emis: payload.emis ? payload.emis.trim() : `jubaland-${Math.random().toString(36).substring(2, 7)}`,
+        name: studentName,
+        emis,
         gender: payload.gender || 'Male',
         guardian: payload.guardian ? payload.guardian.trim().toLowerCase() : '',
         phone: payload.phone ? payload.phone.trim() : '',
@@ -483,6 +758,15 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     }
 
     const data = readJsonFile(DATA_FILE, {});
+    if (!data.students) data.students = {};
+    if (!data.classes) data.classes = [];
+
+    for (const arr of Object.values(data.students)) {
+      if ((arr || []).some(s => String(s.emis || '').toLowerCase() === emis.toLowerCase())) {
+        return sendJson(res, 409, { error: `EMIS "${emis}" is already registered to another student` });
+      }
+    }
+
     let targetClass = data.classes.find(c => c.id === rawClassId) ||
       data.classes.find(c => c.departmentId === deptId && c.name.toLowerCase() === rawClassId.toLowerCase()) ||
       data.classes.find(c => c.name.toLowerCase() === rawClassId.toLowerCase());
@@ -495,15 +779,18 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     const newStudent = {
       id: Date.now(),
       departmentId: resolvedDeptId,
-      name: (payload.name || '').trim().toLowerCase(),
-      emis: payload.emis ? payload.emis.trim() : `jubaland-${Math.random().toString(36).substring(2, 7)}`,
+      name: studentName,
+      emis,
       gender: payload.gender || 'Male',
       guardian: payload.guardian ? payload.guardian.trim().toLowerCase() : '',
       phone: payload.phone ? payload.phone.trim() : '',
       class: resolvedClassName,
       attendance: '100%',
       days: 1,
-      absent: 0
+      absent: 0,
+      reports: [],
+      followUps: [],
+      examResults: []
     };
     data.students[classKey].push(newStudent);
     if (targetClass) targetClass.studentsCount = data.students[classKey].length;
@@ -515,10 +802,19 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
   if (pathname === '/api/students' && req.method === 'PUT') {
     let payload;
     try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    if (!payload.id) return sendJson(res, 400, { error: 'Student id is required' });
 
     if (usePg) {
       const existing = await resolveStudentInPg(payload.id);
       if (!existing) return sendJson(res, 404, { error: 'Student not found' });
+
+      const nextEmis = payload.emis ? payload.emis.trim() : existing.emis;
+      if (nextEmis !== existing.emis) {
+        const dup = await pgRequest('students', { query: `select=id&emis=eq.${encodeURIComponent(nextEmis)}&limit=1` });
+        if (dup && dup[0] && String(dup[0].id) !== String(existing.id)) {
+          return sendJson(res, 409, { error: `EMIS "${nextEmis}" is already assigned to another student` });
+        }
+      }
 
       const allClasses = await pgRequest('classes', { query: 'select=*' });
       const targetVal = payload.classId || payload.oldClassId || existing.class_id;
@@ -535,8 +831,8 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
         query: `id=eq.${encodeURIComponent(existing.id)}`,
         prefer: 'return=representation',
         body: {
-          name: payload.name ? payload.name.trim().toLowerCase() : existing.name,
-          emis: payload.emis ? payload.emis.trim() : existing.emis,
+          name: payload.name && payload.name.trim() ? payload.name.trim().toLowerCase() : existing.name,
+          emis: nextEmis,
           gender: payload.gender || existing.gender,
           guardian: payload.guardian !== undefined ? payload.guardian.trim().toLowerCase() : existing.guardian,
           phone: payload.phone !== undefined ? payload.phone.trim() : existing.phone,
@@ -556,27 +852,47 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     }
 
     const data = readJsonFile(DATA_FILE, {});
+    if (!data.students) data.students = {};
+    if (!data.classes) data.classes = [];
     const findClassKey = (val) => {
       if (!val) return null;
       if (data.students[val]) return val;
-      const found = data.classes.find(c => c.id === val || c.name.toLowerCase() === val.toLowerCase());
+      const found = data.classes.find(c => c.id === val || c.name.toLowerCase() === String(val).toLowerCase());
       return found ? found.id : val;
     };
 
-    const oldClassKey = findClassKey(payload.oldClassId || payload.classId);
-    const newClassKey = findClassKey(payload.classId || payload.oldClassId);
+    let oldClassKey = findClassKey(payload.oldClassId || payload.classId);
     let foundIndex = -1;
     let student = null;
 
     if (oldClassKey && data.students[oldClassKey]) {
-      foundIndex = data.students[oldClassKey].findIndex(s => s.id === payload.id);
+      foundIndex = data.students[oldClassKey].findIndex(s => String(s.id) === String(payload.id) || s.emis === String(payload.id));
       if (foundIndex !== -1) student = data.students[oldClassKey][foundIndex];
+    }
+    if (!student) {
+      for (const k of Object.keys(data.students)) {
+        const idx = (data.students[k] || []).findIndex(s => String(s.id) === String(payload.id) || s.emis === String(payload.id));
+        if (idx !== -1) {
+          oldClassKey = k;
+          foundIndex = idx;
+          student = data.students[k][idx];
+          break;
+        }
+      }
     }
     if (!student) return sendJson(res, 404, { error: 'Student not found' });
 
+    const nextEmis = payload.emis ? payload.emis.trim() : student.emis;
+    for (const arr of Object.values(data.students)) {
+      if ((arr || []).some(s => String(s.id) !== String(student.id) && String(s.emis || '').toLowerCase() === nextEmis.toLowerCase())) {
+        return sendJson(res, 409, { error: `EMIS "${nextEmis}" is already assigned to another student` });
+      }
+    }
+
+    const newClassKey = findClassKey(payload.classId || oldClassKey);
     const newClassObj = data.classes.find(c => c.id === newClassKey);
-    student.name = payload.name ? payload.name.trim().toLowerCase() : student.name;
-    student.emis = payload.emis ? payload.emis.trim() : student.emis;
+    student.name = payload.name && payload.name.trim() ? payload.name.trim().toLowerCase() : student.name;
+    student.emis = nextEmis;
     student.gender = payload.gender || student.gender;
     student.guardian = payload.guardian !== undefined ? payload.guardian.trim().toLowerCase() : student.guardian;
     student.phone = payload.phone !== undefined ? payload.phone.trim() : student.phone;
@@ -599,11 +915,12 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
 
   // 4. DELETE /api/students
   if (pathname === '/api/students' && req.method === 'DELETE') {
-    const studentId = parseInt(parsedUrl.query.id, 10);
-    const classKey = (parsedUrl.query.classId || '').replace(/\s+/g, '');
+    const rawStudentId = String(parsedUrl.query.id || '').trim();
+    const classKey = String(parsedUrl.query.classId || '').trim();
+    if (!rawStudentId) return sendJson(res, 400, { error: 'Student id is required' });
 
     if (usePg) {
-      const existing = await resolveStudentInPg(studentId);
+      const existing = await resolveStudentInPg(rawStudentId);
       if (!existing) return sendJson(res, 404, { error: 'Student not found to delete' });
 
       await pgRequest('students', {
@@ -612,25 +929,27 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       });
       await syncClassStudentCountPg(existing.class_id);
       const data = await fetchAllSchoolDataFromPg();
-      return sendJson(res, 200, { success: true, id: studentId, data });
+      return sendJson(res, 200, { success: true, id: existing.id, data });
     }
 
     const data = readJsonFile(DATA_FILE, {});
     let removed = false;
-    for (const key of Object.keys(data.students)) {
+    for (const key of Object.keys(data.students || {})) {
       if (!classKey || classKey === key) {
         const initialLength = data.students[key].length;
-        data.students[key] = data.students[key].filter(s => s.id !== studentId);
+        data.students[key] = data.students[key].filter(
+          s => String(s.id) !== rawStudentId && String(s.emis || '') !== rawStudentId
+        );
         if (data.students[key].length < initialLength) {
           removed = true;
-          const targetC = data.classes.find(c => c.id === key);
+          const targetC = (data.classes || []).find(c => c.id === key);
           if (targetC) targetC.studentsCount = data.students[key].length;
         }
       }
     }
     if (!removed) return sendJson(res, 404, { error: 'Student not found to delete' });
     writeJsonFile(DATA_FILE, data);
-    return sendJson(res, 200, { success: true, id: studentId, data });
+    return sendJson(res, 200, { success: true, id: rawStudentId, data });
   }
 
   // 4B. POST /api/teachers - Create / assign login credentials for a new teacher
@@ -638,16 +957,25 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     let payload;
     try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
 
-    const teacherId = `T${Date.now().toString().slice(-4)}`;
-    const username = (payload.username || (payload.name || 'teacher').split(' ')[0]).toLowerCase().replace(/[^a-z0-9_.]/g, '');
-    const deptId = payload.departmentId || 'energy';
+    const teacherId = `T${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
     const name = (payload.name || '').trim();
-    const subject = payload.subject ? payload.subject.trim() : 'Instructor';
+    const rawUsername = (payload.username || (name || 'teacher').split(' ')[0]).toLowerCase().replace(/[^a-z0-9_.]/g, '');
+    if (!name) return sendJson(res, 400, { error: 'Teacher name is required' });
+    if (!rawUsername) return sendJson(res, 400, { error: 'Valid login username is required' });
+
+    const username = rawUsername;
+    const deptId = payload.departmentId || 'energy';
+    const subject = payload.subject && payload.subject.trim() ? payload.subject.trim() : 'Instructor';
     const formMasterOf = payload.formMasterOf || 'None';
     const phone = payload.phone ? payload.phone.trim() : '';
     const email = payload.email ? payload.email.trim() : '';
 
     if (usePg) {
+      const existingUser = await pgRequest('teachers', { query: `select=id&username=eq.${encodeURIComponent(username)}&limit=1` });
+      if (existingUser && existingUser.length > 0) {
+        return sendJson(res, 409, { error: `Username "${username}" is already taken` });
+      }
+
       const row = {
         id: teacherId,
         username,
@@ -684,10 +1012,14 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
 
     const data = readJsonFile(DATA_FILE, {});
     if (!data.teachers) data.teachers = [];
+    if (data.teachers.some(t => String(t.username || '').toLowerCase() === username)) {
+      return sendJson(res, 409, { error: `Username "${username}" is already taken` });
+    }
+
     const newTeacher = {
       id: teacherId,
       username,
-      password: payload.password || 'password123',
+      password: payload.password ? payload.password.trim() : 'password123',
       departmentId: deptId,
       name,
       subject,
@@ -700,7 +1032,7 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     };
     data.teachers.push(newTeacher);
     if (newTeacher.formMasterOf && newTeacher.formMasterOf !== 'None') {
-      const targetClass = data.classes.find(c => c.name === newTeacher.formMasterOf && c.departmentId === newTeacher.departmentId);
+      const targetClass = (data.classes || []).find(c => c.name === newTeacher.formMasterOf && c.departmentId === newTeacher.departmentId);
       if (targetClass) targetClass.formMaster = newTeacher.name;
     }
     writeJsonFile(DATA_FILE, data);
@@ -711,21 +1043,30 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
   if (pathname === '/api/teachers' && req.method === 'PUT') {
     let payload;
     try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    if (!payload.id) return sendJson(res, 400, { error: 'Teacher id is required' });
 
     if (usePg) {
       const found = await pgRequest('teachers', { query: `id=eq.${encodeURIComponent(payload.id)}&limit=1` });
       const teacher = found && found[0];
       if (!teacher) return sendJson(res, 404, { error: 'Teacher not found' });
 
+      const nextUsername = payload.username ? payload.username.toLowerCase().trim() : teacher.username;
+      if (nextUsername !== teacher.username) {
+        const dup = await pgRequest('teachers', { query: `select=id&username=eq.${encodeURIComponent(nextUsername)}&limit=1` });
+        if (dup && dup[0] && dup[0].id !== teacher.id) {
+          return sendJson(res, 409, { error: `Username "${nextUsername}" is already taken` });
+        }
+      }
+
       const oldFormMasterOf = teacher.form_master_of;
       const oldDeptId = teacher.department_id;
-      const nextName = payload.name ? payload.name.trim() : teacher.name;
+      const nextName = payload.name && payload.name.trim() ? payload.name.trim() : teacher.name;
       const nextDeptId = payload.departmentId || teacher.department_id;
       const nextFormMasterOf = payload.formMasterOf || 'None';
 
       const updateBody = {
         name: nextName,
-        username: payload.username ? payload.username.toLowerCase().trim() : teacher.username,
+        username: nextUsername,
         department_id: nextDeptId,
         subject: payload.subject !== undefined ? (payload.subject.trim() || 'Instructor') : teacher.subject,
         form_master_of: nextFormMasterOf,
@@ -764,26 +1105,32 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
 
     const data = readJsonFile(DATA_FILE, {});
     if (!data.teachers) data.teachers = [];
-    const teacher = data.teachers.find(t => t.id === payload.id);
+    const teacher = data.teachers.find(t => String(t.id) === String(payload.id));
     if (!teacher) return sendJson(res, 404, { error: 'Teacher not found' });
 
+    const nextUsername = payload.username && payload.username.trim() ? payload.username.toLowerCase().trim() : teacher.username;
+    if (data.teachers.some(t => t.id !== teacher.id && String(t.username || '').toLowerCase() === nextUsername)) {
+      return sendJson(res, 409, { error: `Username "${nextUsername}" is already taken` });
+    }
+
+    const oldName = teacher.name;
     const oldFormMasterOf = teacher.formMasterOf;
     const oldDeptId = teacher.departmentId;
-    teacher.name = payload.name.trim();
-    teacher.username = payload.username.toLowerCase().trim();
-    if (payload.password) teacher.password = payload.password.trim();
+    teacher.name = payload.name && payload.name.trim() ? payload.name.trim() : teacher.name;
+    teacher.username = nextUsername;
+    if (payload.password && payload.password.trim()) teacher.password = payload.password.trim();
     teacher.departmentId = payload.departmentId || teacher.departmentId;
-    teacher.subject = payload.subject ? payload.subject.trim() : teacher.subject;
+    teacher.subject = payload.subject !== undefined ? (payload.subject.trim() || 'Instructor') : teacher.subject;
     teacher.formMasterOf = payload.formMasterOf || 'None';
-    teacher.phone = payload.phone ? payload.phone.trim() : teacher.phone;
-    teacher.email = payload.email ? payload.email.trim() : teacher.email;
+    teacher.phone = payload.phone !== undefined ? payload.phone.trim() : teacher.phone;
+    teacher.email = payload.email !== undefined ? payload.email.trim() : teacher.email;
 
     if (oldFormMasterOf && oldFormMasterOf !== 'None' && oldFormMasterOf !== teacher.formMasterOf) {
-      const oldClass = data.classes.find(c => c.name === oldFormMasterOf && c.departmentId === oldDeptId);
-      if (oldClass && oldClass.formMaster === teacher.name) oldClass.formMaster = 'Pending Assignment';
+      const oldClass = (data.classes || []).find(c => c.name === oldFormMasterOf && c.departmentId === oldDeptId);
+      if (oldClass && oldClass.formMaster === oldName) oldClass.formMaster = 'Pending Assignment';
     }
     if (teacher.formMasterOf && teacher.formMasterOf !== 'None') {
-      const newClass = data.classes.find(c => c.name === teacher.formMasterOf && c.departmentId === teacher.departmentId);
+      const newClass = (data.classes || []).find(c => c.name === teacher.formMasterOf && c.departmentId === teacher.departmentId);
       if (newClass) newClass.formMaster = teacher.name;
     }
 
@@ -793,7 +1140,8 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
 
   // 4D. DELETE /api/teachers - Remove a teacher
   if (pathname === '/api/teachers' && req.method === 'DELETE') {
-    const teacherId = parsedUrl.query.id;
+    const teacherId = String(parsedUrl.query.id || '').trim();
+    if (!teacherId) return sendJson(res, 400, { error: 'Teacher id is required' });
 
     if (usePg) {
       const found = await pgRequest('teachers', { query: `id=eq.${encodeURIComponent(teacherId)}&limit=1` });
@@ -817,14 +1165,14 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
 
     const data = readJsonFile(DATA_FILE, {});
     if (!data.teachers) data.teachers = [];
-    const teacher = data.teachers.find(t => t.id === teacherId);
+    const teacher = data.teachers.find(t => String(t.id) === teacherId);
     if (!teacher) return sendJson(res, 404, { error: 'Teacher not found to delete' });
 
     if (teacher.formMasterOf && teacher.formMasterOf !== 'None') {
-      const cls = data.classes.find(c => c.name === teacher.formMasterOf && c.departmentId === teacher.departmentId);
+      const cls = (data.classes || []).find(c => c.name === teacher.formMasterOf && c.departmentId === teacher.departmentId);
       if (cls && cls.formMaster === teacher.name) cls.formMaster = 'Pending Assignment';
     }
-    data.teachers = data.teachers.filter(t => t.id !== teacherId);
+    data.teachers = data.teachers.filter(t => String(t.id) !== teacherId);
     writeJsonFile(DATA_FILE, data);
     return sendJson(res, 200, { success: true, id: teacherId, data });
   }
@@ -833,6 +1181,14 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
   if (pathname === '/api/attendance' && req.method === 'POST') {
     let payload;
     try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    if (!payload.key) return sendJson(res, 400, { error: 'Attendance key is required' });
+
+    const deptId = payload.departmentId || 'energy';
+    const deptName = deptId === 'agri' ? 'Agriculture' : 'Renewable Energy';
+    const presentCount = Number(payload.presentCount || 0);
+    const absentCount = Number(payload.absentCount || 0);
+    const lateCount = Number(payload.lateCount || 0);
+    const sickCount = Number(payload.sickCount || 0);
 
     if (usePg) {
       await pgRequest('attendance_records', {
@@ -840,14 +1196,14 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
         prefer: 'resolution=merge-duplicates',
         body: {
           record_key: payload.key,
-          department_id: payload.departmentId || 'energy',
+          department_id: deptId,
           class_id: payload.classId || '',
           period: payload.period || '',
           attendance_date: payload.date || '',
           teacher_name: payload.teacherName || 'Admin / Teacher',
-          present_count: Number(payload.presentCount || 0),
-          absent_count: Number(payload.absentCount || 0),
-          late_count: Number(payload.lateCount || 0),
+          present_count: presentCount,
+          absent_count: absentCount,
+          late_count: lateCount,
           marks: payload.marks || {}
         }
       });
@@ -855,17 +1211,17 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       await pgRequest('teacher_activity', {
         method: 'POST',
         body: {
-          id: `ACT-${Date.now()}`,
+          id: `ACT-${Date.now()}-${crypto.randomInt(10, 99)}`,
           teacher_name: payload.teacherName || 'Admin / Teacher',
-          department_id: payload.departmentId || null,
-          department_name: payload.departmentId === 'agri' ? 'Agriculture' : 'Renewable Energy',
+          department_id: deptId,
+          department_name: deptName,
           action: 'Marked Attendance',
           class_name: payload.classId || '',
           period: payload.period || '',
-          present: Number(payload.presentCount || 0),
-          absent: Number(payload.absentCount || 0),
-          sick: 0,
-          late: Number(payload.lateCount || 0),
+          present: presentCount,
+          absent: absentCount,
+          sick: sickCount,
+          late: lateCount,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           activity_date: payload.date || '',
           status: 'Completed'
@@ -883,28 +1239,36 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
     const data = readJsonFile(DATA_FILE, {});
     if (!data.teacherActivity) data.teacherActivity = [];
     data.teacherActivity.unshift({
-      id: `ACT-${Date.now()}`,
+      id: `ACT-${Date.now()}-${crypto.randomInt(10, 99)}`,
       teacher: payload.teacherName || 'Admin / Teacher',
       teacherName: payload.teacherName || 'Admin / Teacher',
-      departmentId: payload.departmentId || 'energy',
+      departmentId: deptId,
+      departmentName: deptName,
+      action: 'Marked Attendance',
       class: payload.classId,
       period: payload.period,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      date: payload.date || '18 Nov 2026',
-      present: payload.presentCount || 0,
-      absent: payload.absentCount || 0,
-      late: payload.lateCount || 0,
+      date: payload.date || new Date().toISOString().slice(0, 10),
+      present: presentCount,
+      absent: absentCount,
+      sick: sickCount,
+      late: lateCount,
       status: 'Completed'
     });
     writeJsonFile(DATA_FILE, data);
-    return sendJson(res, 200, { success: true, saved: payload.key, data });
+
+    const attendanceRecords = {};
+    for (const [k, rec] of Object.entries(records || {})) {
+      attendanceRecords[k] = (rec && rec.marks) ? rec.marks : (rec || {});
+    }
+    return sendJson(res, 200, { success: true, saved: payload.key, data: { ...data, attendanceRecords } });
   }
 
   // 6. POST /api/teachers/remind - Send alert to teacher
   if (pathname === '/api/teachers/remind' && req.method === 'POST') {
     let payload;
     try { payload = await readRequestBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
-    return sendJson(res, 200, { success: true, message: `Reminder successfully sent to ${payload.teacherName}` });
+    return sendJson(res, 200, { success: true, message: `Reminder successfully sent to ${payload.teacherName || 'teacher'}` });
   }
 
   // 7 & 8. /api/reports
@@ -920,9 +1284,22 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       const rows = await pgRequest('student_reports', { query: 'order=id.asc' });
       return sendJson(res, 200, rows || []);
     }
-    const all = readJsonFile(REPORTS_FILE, []);
-    const filtered = studentId ? all.filter(r => r.studentId == studentId) : all;
-    return sendJson(res, 200, filtered);
+
+    const data = readJsonFile(DATA_FILE, {});
+    if (studentId) {
+      const found = findStudentInJson(data, studentId);
+      if (found) return sendJson(res, 200, found.student.reports || []);
+      const legacy = readJsonFile(REPORTS_FILE, []);
+      return sendJson(res, 200, legacy.filter(r => String(r.studentId) === String(studentId)));
+    }
+    const allReports = [];
+    for (const arr of Object.values(data.students || {})) {
+      for (const s of arr || []) {
+        for (const r of s.reports || []) allReports.push(r);
+      }
+    }
+    const legacy = readJsonFile(REPORTS_FILE, []);
+    return sendJson(res, 200, allReports.length > 0 ? allReports : legacy);
   }
 
   if (pathname === '/api/reports' && req.method === 'POST') {
@@ -953,6 +1330,21 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       const data = await fetchAllSchoolDataFromPg();
       return sendJson(res, 201, { success: true, data });
     }
+
+    const data = readJsonFile(DATA_FILE, {});
+    const found = findStudentInJson(data, payload.studentId);
+    if (found) {
+      if (!Array.isArray(found.student.reports)) found.student.reports = [];
+      const rep = payload.report || {};
+      found.student.reports.push({
+        id: Date.now(),
+        studentId: found.student.emis || found.student.id,
+        class: rep.class || found.student.class,
+        ...rep
+      });
+      writeJsonFile(DATA_FILE, data);
+      return sendJson(res, 201, { success: true, data });
+    }
     const reports = readJsonFile(REPORTS_FILE, []);
     reports.push({
       id: Date.now(),
@@ -972,14 +1364,29 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
         const stu = await resolveStudentInPg(studentId);
         if (!stu) return sendJson(res, 404, { error: 'Student not found' });
         const rows = await pgRequest('student_followups', { query: `student_id=eq.${encodeURIComponent(stu.id)}&order=id.asc` });
-        return sendJson(res, 200, rows || []);
+        return sendJson(res, 200, (rows || []).map(mapFollowUpRow));
       }
       const rows = await pgRequest('student_followups', { query: 'order=id.asc' });
-      return sendJson(res, 200, rows || []);
+      return sendJson(res, 200, (rows || []).map(mapFollowUpRow));
     }
-    const all = readJsonFile(FOLLOWUP_FILE, []);
-    const filtered = studentId ? all.filter(f => f.studentId == studentId) : all;
-    return sendJson(res, 200, filtered);
+
+    const data = readJsonFile(DATA_FILE, {});
+    if (studentId) {
+      const found = findStudentInJson(data, studentId);
+      if (found) return sendJson(res, 200, found.student.followUps || []);
+      const legacy = readJsonFile(FOLLOWUP_FILE, []);
+      return sendJson(res, 200, legacy.filter(f => String(f.studentId) === String(studentId)));
+    }
+    const allFollowUps = [];
+    for (const arr of Object.values(data.students || {})) {
+      for (const s of arr || []) {
+        for (const f of s.followUps || []) {
+          allFollowUps.push({ studentId: s.id, studentEmis: s.emis, ...f });
+        }
+      }
+    }
+    const legacy = readJsonFile(FOLLOWUP_FILE, []);
+    return sendJson(res, 200, allFollowUps.length > 0 ? allFollowUps : legacy);
   }
 
   if (pathname === '/api/followups' && req.method === 'POST') {
@@ -995,6 +1402,7 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       const notesDetail = [
         fu.contactMethod ? `Method: ${fu.contactMethod}` : '',
         fu.contactPerson ? `Contact: ${fu.contactPerson}` : '',
+        fu.teacher ? `By: ${fu.teacher}` : '',
         fu.notes || payload.note || ''
       ].filter(Boolean).join(' · ');
 
@@ -1040,9 +1448,22 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       const rows = await pgRequest('exam_results', { query: 'order=id.asc' });
       return sendJson(res, 200, rows || []);
     }
-    const all = readJsonFile(EXAMS_FILE, []);
-    const filtered = studentId ? all.filter(e => e.studentId == studentId) : all;
-    return sendJson(res, 200, filtered);
+
+    const data = readJsonFile(DATA_FILE, {});
+    if (studentId) {
+      const found = findStudentInJson(data, studentId);
+      if (found) return sendJson(res, 200, found.student.examResults || []);
+      const legacy = readJsonFile(EXAMS_FILE, []);
+      return sendJson(res, 200, legacy.filter(e => String(e.studentId) === String(studentId)));
+    }
+    const allExams = [];
+    for (const arr of Object.values(data.students || {})) {
+      for (const s of arr || []) {
+        for (const er of s.examResults || []) allExams.push(er);
+      }
+    }
+    const legacy = readJsonFile(EXAMS_FILE, []);
+    return sendJson(res, 200, allExams.length > 0 ? allExams : legacy);
   }
 
   if ((pathname === '/api/exams' || pathname === '/api/examResults') && req.method === 'POST') {
@@ -1073,6 +1494,28 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
       return sendJson(res, 201, { success: true, data });
     }
 
+    const data = readJsonFile(DATA_FILE, {});
+    const found = findStudentInJson(data, payload.studentId);
+    if (found) {
+      if (!Array.isArray(found.student.examResults)) found.student.examResults = [];
+      const er = payload.examResult || {};
+      found.student.examResults.push({
+        id: Date.now(),
+        studentId: found.student.emis || found.student.id,
+        class: er.class || found.student.class,
+        exam: er.exam || payload.subject || 'Exam',
+        year: er.year || '2026/2027',
+        formMaster: er.formMaster || '',
+        subjects: er.subjects || (payload.subject ? { [payload.subject]: payload.score } : {}),
+        total: Number(er.total ?? payload.score ?? 0),
+        percentage: er.percentage ?? null,
+        rank: er.rank ?? null,
+        remarks: er.remarks || ''
+      });
+      writeJsonFile(DATA_FILE, data);
+      return sendJson(res, 201, { success: true, data });
+    }
+
     const exams = readJsonFile(EXAMS_FILE, []);
     exams.push({
       id: Date.now(),
@@ -1089,23 +1532,34 @@ async function handleApiRequest(req, res, parsedUrl, pathname) {
   if (pathname === '/api/export/examResults' && req.method === 'GET') {
     const classId = parsedUrl.query.classId;
     const data = usePg ? await fetchAllSchoolDataFromPg() : readJsonFile(DATA_FILE, {});
-    const students = (data.students && data.students[classId]) || [];
+    let students = [];
+    if (classId) {
+      const matchedClass = (data.classes || []).find(
+        c => c.id === classId || c.name.toLowerCase() === String(classId).toLowerCase()
+      );
+      const resolvedKey = matchedClass ? matchedClass.id : classId;
+      students = (data.students && data.students[resolvedKey]) || [];
+    } else {
+      for (const arr of Object.values(data.students || {})) {
+        students = students.concat(arr || []);
+      }
+    }
     const header = ['studentId', 'class', 'exam', 'year', 'formMaster', 'subjects', 'total', 'percentage', 'rank'];
     let csv = header.join(',') + '\n';
     for (const s of students) {
       for (const er of s.examResults || []) {
         const row = [
           s.emis || s.id,
-          s.class,
+          s.class || '',
           er.exam || '',
           er.year || '',
           er.formMaster || '',
-          JSON.stringify(er.subjects || {}).replace(/"/g, '""'),
-          er.total || '',
-          er.percentage || '',
-          er.rank || ''
+          JSON.stringify(er.subjects || {}),
+          er.total ?? '',
+          er.percentage ?? '',
+          er.rank ?? ''
         ];
-        csv += row.map(v => `"${v}"`).join(',') + '\n';
+        csv += row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',') + '\n';
       }
     }
     res.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="exam_results.csv"' });

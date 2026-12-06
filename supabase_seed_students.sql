@@ -62,7 +62,7 @@ BEGIN
       (222, 'energy', 'RE-L4', 'Level 4', 'safiyo aadan warsame', 'jubaland-222', 'Female', 'aadan warsame', '618112233', '100%', 7, 0),
       (223, 'energy', 'RE-L4', 'Level 4', 'khadar cismaan faarax', 'jubaland-223', 'Male', 'cismaan faarax', '617334455', '100%', 7, 0),
       (224, 'energy', 'RE-L4', 'Level 4', 'najmo saalax cabdi', 'jubaland-224', 'Female', 'saalax cabdi', '619445566', '100%', 7, 0),
-      (424, 'agri', 'AG-F1', 'AG-F1', 'khadro  xuseen shire', 'jubaland-424', 'Female', 'xuseen shire', '619447700', '100%', 7, 0)
+      (424, 'agri', 'AG-F1', 'Form 1', 'khadro  xuseen shire', 'jubaland-424', 'Female', 'xuseen shire', '619447700', '100%', 7, 0)
     ) AS t(id, department_id, class_id, class_name, name, emis, gender, guardian, phone, attendance, days, absent)
   LOOP
     v_total := v_total + 1;
