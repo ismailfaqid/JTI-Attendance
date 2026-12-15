@@ -19,7 +19,8 @@ function cleanEnvVal(val) {
 
 const SUPABASE_URL_CANDIDATES = [
   ['SUPABASE_URL', process.env.SUPABASE_URL],
-  ['NEXT_PUBLIC_SUPABASE_URL', process.env.NEXT_PUBLIC_SUPABASE_URL]
+  ['NEXT_PUBLIC_SUPABASE_URL', process.env.NEXT_PUBLIC_SUPABASE_URL],
+  ['NEXT_PUBLIC_URL', /\.supabase\.co/i.test(cleanEnvVal(process.env.NEXT_PUBLIC_URL)) ? process.env.NEXT_PUBLIC_URL : '']
 ];
 const matchedUrlEntry = SUPABASE_URL_CANDIDATES.find(([, v]) => cleanEnvVal(v));
 const SUPABASE_URL_SOURCE = matchedUrlEntry ? matchedUrlEntry[0] : 'none';
@@ -28,9 +29,11 @@ const SUPABASE_URL = (matchedUrlEntry ? cleanEnvVal(matchedUrlEntry[1]) : '').re
 const SUPABASE_KEY_CANDIDATES = [
   ['SUPABASE_SERVICE_ROLE_KEY', process.env.SUPABASE_SERVICE_ROLE_KEY],
   ['SUPABASE_SECRET_KEY', process.env.SUPABASE_SECRET_KEY],
+  ['NEXT_PUBLIC_SERVICE_ROLE_KEY', process.env.NEXT_PUBLIC_SERVICE_ROLE_KEY],
   ['SUPABASE_KEY', process.env.SUPABASE_KEY],
   ['SUPABASE_ANON_KEY', process.env.SUPABASE_ANON_KEY],
-  ['NEXT_PUBLIC_SUPABASE_ANON_KEY', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY]
+  ['NEXT_PUBLIC_SUPABASE_ANON_KEY', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY],
+  ['NEXT_PUBLIC_ANON_KEY', process.env.NEXT_PUBLIC_ANON_KEY]
 ];
 const matchedKeyEntry = SUPABASE_KEY_CANDIDATES.find(([, v]) => cleanEnvVal(v));
 const SUPABASE_KEY_SOURCE = matchedKeyEntry ? matchedKeyEntry[0] : 'none';
@@ -189,17 +192,39 @@ function buildSupabaseHeaders({ method = 'GET', prefer = '' } = {}) {
 }
 
 async function pgRequest(table, { method = 'GET', query = '', body = undefined, prefer = '' } = {}) {
+  const host = getSupabaseHost();
+  if (!/^https?:\/\//i.test(SUPABASE_URL)) {
+    throw new Error(
+      `Invalid ${SUPABASE_URL_SOURCE}="${host || '(empty)'}" — must be your Supabase HTTPS Project URL (https://<project-ref>.supabase.co), not a postgres:// string or bare domain`
+    );
+  }
+  if (/^db\.[^.]+\.supabase\.co$/i.test(host)) {
+    throw new Error(
+      `Invalid ${SUPABASE_URL_SOURCE} host "${host}" — use the API URL "https://${host.slice(3)}" instead of the direct DB host "db.*"`
+    );
+  }
+
   const urlStr = `${SUPABASE_URL}/rest/v1/${table}${query ? '?' + query : ''}`;
   const headers = buildSupabaseHeaders({ method, prefer });
 
-  const res = await fetch(urlStr, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined
-  });
+  let res;
+  try {
+    res = await fetch(urlStr, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    });
+  } catch (err) {
+    const causeCode = err && err.cause && (err.cause.code || err.cause.errno) ? String(err.cause.code || err.cause.errno) : '';
+    const causeMsg = err && err.cause && err.cause.message ? err.cause.message : '';
+    const detail = [causeCode, causeMsg].filter(Boolean).join(': ') || (err && err.message) || 'network error';
+    throw new Error(
+      `Supabase network error calling ${method} ${table} [host=${host}, urlSource=${SUPABASE_URL_SOURCE}, keySource=${SUPABASE_KEY_SOURCE}]: ${detail}`
+    );
+  }
+
   const text = await res.text();
   if (!res.ok) {
-    const host = getSupabaseHost();
     const hint = res.status === 404 && text.includes('PGRST205')
       ? ` [host=${host}, keySource=${SUPABASE_KEY_SOURCE}; verify SUPABASE_URL matches the project where supabase_migration.sql ran and public schema is exposed with GRANTs]`
       : res.status === 401
@@ -378,20 +403,33 @@ async function fetchAllSchoolDataFromPg() {
     students[c.id] = [];
   }
   for (const s of studentRows || []) {
-    if (!students[s.class_id]) students[s.class_id] = [];
+    const matchedClass = classes.find(
+      c => c.id === s.class_id ||
+        (c.departmentId === s.department_id &&
+          c.name.toLowerCase() === String(s.class_name || s.class_id || '').toLowerCase())
+    );
+    const bucketId = matchedClass ? matchedClass.id : s.class_id;
+    if (!students[bucketId]) students[bucketId] = [];
     const stuKey = String(s.id);
     const emisKey = s.emis ? String(s.emis) : '';
     const stuReports = reportsByStu.get(stuKey) || (emisKey ? reportsByStu.get(emisKey) : null) || [];
     const stuFollowUps = followUpsByStu.get(stuKey) || (emisKey ? followUpsByStu.get(emisKey) : null) || [];
     const stuExams = examsByStu.get(stuKey) || (emisKey ? examsByStu.get(emisKey) : null) || [];
-    students[s.class_id].push(
-      mapStudentRow(s, stuReports, stuFollowUps, stuExams)
-    );
+    const mapped = mapStudentRow(s, stuReports, stuFollowUps, stuExams);
+    if (matchedClass) mapped.class = matchedClass.name;
+    students[bucketId].push(mapped);
   }
 
-  // Ensure class counts reflect actual students array lengths
+  // Ensure class counts and formMaster assignments reflect actual records
   for (const c of classes) {
     c.studentsCount = (students[c.id] || []).length;
+    if (!c.formMaster || c.formMaster === 'None' || c.formMaster === 'Pending Assignment') {
+      const assignedTeacher = teachers.find(
+        t => t.departmentId === c.departmentId &&
+          String(t.formMasterOf || '').toLowerCase() === c.name.toLowerCase()
+      );
+      if (assignedTeacher) c.formMaster = assignedTeacher.name;
+    }
   }
 
   const teacherActivity = (activityRows || []).map(a => ({
@@ -498,7 +536,11 @@ async function handleRequest(req, res) {
     try {
       return await handleApiRequest(req, res, parsedUrl, pathname);
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      const cause = err && err.cause && (err.cause.code || err.cause.message);
+      const msg = cause && !String(err.message || '').includes(String(cause))
+        ? `${err.message} (${cause})`
+        : err.message;
+      return sendJson(res, 500, { error: msg });
     }
   }
 

@@ -149,7 +149,10 @@ let appState = {
 
   // Follow-up modal state
   showFollowUpModal: false,
-  followUpStudent: null
+  followUpStudent: null,
+
+  // Mobile navigation drawer state
+  mobileMenuOpen: false
 };
 
 function escapeHtml(val) {
@@ -206,6 +209,29 @@ async function initApp() {
 }
 
 const LOCAL_STORAGE_KEY = 'jti_school_data_v1';
+const LOCAL_MUTATION_FLAG = 'jti_has_local_mutations';
+
+function syncCurrentUserWithTeachers() {
+  if (!currentUser || currentUser.role !== 'teacher' || !Array.isArray(appState.teachers) || appState.teachers.length === 0) {
+    return;
+  }
+  const matched = appState.teachers.find(t =>
+    String(t.username || '').toLowerCase() === String(currentUser.username || '').toLowerCase() &&
+    t.departmentId === currentUser.departmentId
+  ) || appState.teachers.find(t =>
+    String(t.username || '').toLowerCase() === String(currentUser.username || '').toLowerCase()
+  );
+  if (matched) {
+    currentUser.departmentId = matched.departmentId;
+    currentUser.name = matched.name;
+    currentUser.subject = matched.subject || 'Instructor';
+    currentUser.title = `Instructor · ${currentUser.subject}`;
+    currentUser.classMaster = matched.formMasterOf && matched.formMasterOf !== 'None' ? matched.formMasterOf : null;
+    try {
+      localStorage.setItem('jubaland_user', JSON.stringify(currentUser));
+    } catch (e) { }
+  }
+}
 
 function applySchoolData(data, persistLocally = false) {
   if (!data || typeof data !== 'object') return;
@@ -219,8 +245,22 @@ function applySchoolData(data, persistLocally = false) {
     appState.currentMarks = { ...appState.currentMarks, ...data.attendanceRecords };
   }
 
+  // Keep class formMaster aligned with teacher assignments
+  (appState.classes || []).forEach(c => {
+    if (!c.formMaster || c.formMaster === 'None' || c.formMaster === 'Pending Assignment') {
+      const assigned = (appState.teachers || []).find(t =>
+        t.departmentId === c.departmentId &&
+        String(t.formMasterOf || '').toLowerCase() === String(c.name || '').toLowerCase()
+      );
+      if (assigned) c.formMaster = assigned.name;
+    }
+  });
+
+  syncCurrentUserWithTeachers();
+
   if (persistLocally) {
     try {
+      localStorage.setItem(LOCAL_MUTATION_FLAG, '1');
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
         departments: appState.departments,
         classes: appState.classes,
@@ -245,13 +285,15 @@ async function loadServerData() {
       const backend = res.headers.get('X-Storage-Backend');
       const data = await res.json();
       if (backend === 'supabase' || backend === 'supabase-postgres' || isLocal) {
+        try { localStorage.removeItem(LOCAL_MUTATION_FLAG); } catch (e) { }
         applySchoolData(data, false);
         return;
       }
-      // Ephemeral /tmp fallback: prefer localStorage if user already saved changes
+      // Ephemeral /tmp fallback: prefer localStorage only if user saved changes in this browser
       try {
+        const hasMutations = localStorage.getItem(LOCAL_MUTATION_FLAG) === '1';
         const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (cached) {
+        if (hasMutations && cached) {
           applySchoolData(JSON.parse(cached), false);
           return;
         }
@@ -292,11 +334,27 @@ function setLanguage(lang) {
   renderApp();
 }
 
+function toggleMobileMenu() {
+  appState.mobileMenuOpen = !appState.mobileMenuOpen;
+  renderApp();
+}
+
+function closeMobileMenu() {
+  if (appState.mobileMenuOpen) {
+    appState.mobileMenuOpen = false;
+    renderApp();
+  }
+}
+
 function navigateTo(view, classId) {
   appState.view = view;
+  appState.mobileMenuOpen = false;
   if (classId) {
     appState.selectedClass = classId;
     initDefaultMarks(classId, appState.selectedPeriod);
+  } else if (view === 'my-class' && currentUser.role === 'teacher' && currentUser.classMaster) {
+    appState.selectedClass = currentUser.classMaster;
+    initDefaultMarks(currentUser.classMaster, appState.selectedPeriod);
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
   renderApp();
@@ -330,12 +388,12 @@ function getDepartmentTeachers() {
 }
 
 function getDepartmentStudents() {
-  const deptClasses = getDepartmentClasses().map(c => c.id);
+  const deptClasses = getDepartmentClasses();
   let list = [];
-  deptClasses.forEach(cId => {
-    const arr = appState.students[cId] || [];
+  deptClasses.forEach(cls => {
+    const arr = appState.students[cls.id] || [];
     arr.forEach(s => {
-      list.push({ ...s, classKey: cId, className: s.class || 'CLASS 1' });
+      list.push({ ...s, classKey: cls.id, className: cls.name || s.class || 'Form 1' });
     });
   });
   return list;
@@ -530,6 +588,7 @@ function renderApp() {
 
   root.innerHTML = `
     <div class="app-container">
+      ${appState.mobileMenuOpen ? '<div class="sidebar-backdrop" onclick="closeMobileMenu()"></div>' : ''}
       ${renderSidebar(t)}
       <div class="main-wrapper">
         ${renderTopBar(t)}
@@ -730,13 +789,14 @@ function renderSidebar(t) {
   const isEnergy = currentUser.departmentId === 'energy';
 
   return `
-    <aside class="sidebar">
+    <aside class="sidebar ${appState.mobileMenuOpen ? 'open' : ''}">
       <div class="sidebar-header">
         <img src="/logo.jpg" alt="Crest" class="sidebar-logo" />
         <div class="sidebar-school-info">
           <div class="sidebar-school-name">JUBALAND TECHNICAL</div>
           <div class="sidebar-school-sub">${t.schoolMotto}</div>
         </div>
+        <button type="button" class="sidebar-close-btn" onclick="closeMobileMenu()" aria-label="Close menu">✕</button>
       </div>
 
       <!-- Department Identification Badge -->
@@ -825,19 +885,28 @@ function renderTopBar(t) {
 
   return `
     <header class="top-bar">
-      <div>
-        <div class="breadcrumbs">
-          <span>${isAdmin ? 'Department Admin' : 'Department Instructor'}</span>
-          <span>/</span>
-          <span class="dept-pill ${isEnergy ? 'dept-energy' : 'dept-agri'}">
-            ${isEnergy ? '⚡ Renewable Energy' : '🌱 Agriculture'}
-          </span>
+      <div class="top-bar-left">
+        <button type="button" class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Open navigation menu">
+          ☰
+        </button>
+        <div class="mobile-brand">
+          <img src="/logo.jpg" alt="JTI" class="mobile-brand-logo" />
+          <span class="mobile-brand-name">JTI</span>
         </div>
-        <div class="breadcrumb-active">
-          <span>${currentUser.name}</span>
-          <span style="font-size: 13px; font-weight: normal; color: #64748b;">
-            (${currentUser.classMaster ? `Form Master of ${currentUser.classMaster}` : (currentUser.subject || currentUser.title)})
-          </span>
+        <div class="top-bar-title-group">
+          <div class="breadcrumbs">
+            <span>${isAdmin ? 'Department Admin' : 'Department Instructor'}</span>
+            <span>/</span>
+            <span class="dept-pill ${isEnergy ? 'dept-energy' : 'dept-agri'}">
+              ${isEnergy ? '⚡ Renewable Energy' : '🌱 Agriculture'}
+            </span>
+          </div>
+          <div class="breadcrumb-active">
+            <span>${currentUser.name}</span>
+            <span class="breadcrumb-role-sub">
+              (${currentUser.classMaster ? `Form Master of ${currentUser.classMaster}` : (currentUser.subject || currentUser.title)})
+            </span>
+          </div>
         </div>
       </div>
 
@@ -857,6 +926,9 @@ function renderTopBar(t) {
             <span>👨‍🏫</span> ${t.assignTeacher}
           </button>
         ` : `
+          <button class="btn-blue" style="background-color: #047857;" onclick="openRegisterModal()">
+            <span>➕</span> ${t.registerStudent}
+          </button>
           <button class="btn-blue" onclick="navigateTo('attendance')">
             <span>📝</span> ${t.takeAttendance}
           </button>
@@ -946,41 +1018,45 @@ function renderDashboardView(t) {
           <div class="form-master-info">
             <div class="form-master-icon">🏫</div>
             <div>
-              <div class="form-master-title">You are the Form Master of ${currentUser.classMaster}</div>
-              <div class="form-master-sub">${isEnergy ? 'Renewable Energy Department' : 'Agriculture Department'}</div>
-            
-           </div>
+              <div class="form-master-title">You are the Form Master of ${escapeHtml(currentUser.classMaster)}</div>
+              <div class="form-master-sub">${isEnergy ? 'Renewable Energy Department' : 'Agriculture Department'} · Manage students, attendance &amp; follow-ups for your class</div>
+            </div>
           </div>
-          <button class="btn-dark" onclick="navigateTo('my-class', '${currentUser.classMaster}')">${t.openMyClass}</button>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn-blue" style="background-color: #047857;" onclick="openRegisterModal('${myClassObj ? escapeHtml(myClassObj.id) : ''}')">➕ Register Student</button>
+            <button class="btn-dark" onclick="navigateTo('my-class', '${escapeHtml(currentUser.classMaster)}')">${t.openMyClass}</button>
+          </div>
         </div>
       ` : ''}
 
       <!-- Clean Classes Grid -->
       <div class="section-title">Classes Assigned in Your Department</div>
-      <div class="classes-grid" style="grid-template-columns: repeat(${myClasses.length}, 1fr); margin-bottom: 24px;">
-        ${myClasses.map(c => {
+      <div class="classes-grid classes-grid-auto" style="margin-bottom: 24px;">
+        ${[...myClasses].sort((a, b) => (a.name === currentUser.classMaster ? -1 : b.name === currentUser.classMaster ? 1 : 0)).map(c => {
     const count = (appState.students[c.id] || []).length;
+    const isMyFormMaster = currentUser.classMaster && c.name === currentUser.classMaster;
     return `
-            <div class="class-card">
+            <div class="class-card" style="${isMyFormMaster ? `border: 2px solid ${isEnergy ? '#0284c7' : '#16a34a'}; background: #f8fafc;` : ''}">
               <div class="class-card-top">
-                <span class="class-card-name">${c.name}</span>
+                <span class="class-card-name">${escapeHtml(c.name)} ${isMyFormMaster ? '<span class="count-pill" style="background:#fef3c7;color:#92400e;font-size:10px;margin-left:4px;">👑 Form Master</span>' : ''}</span>
                 <span class="count-pill">${count} students</span>
-              
-           </div>
+              </div>
               <div style="font-size: 12.5px; color: #64748b; margin-top: 6px;">
-                Form Master: <strong>${c.formMaster || 'Assigned'}</strong>
-              
-           </div>
+                Form Master: <strong>${escapeHtml(c.formMaster || 'Pending Assignment')}</strong>
+              </div>
               <div class="class-card-status">
-                <span>Room: ${c.room}</span>
-                <span class="status-taken">P1, P2</span>
-              
-           </div>
-              <button class="btn-outline" onclick="navigateTo('attendance', '${c.name}')">
-                <span>📝</span> Take Attendance
-              </button>
-            
-           </div>
+                <span>Room: ${escapeHtml(c.room || '—')}</span>
+                <span class="status-taken">${isMyFormMaster ? 'My Class' : 'Department'}</span>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button class="btn-outline" style="flex: 1;" onclick="navigateTo('my-class', '${escapeHtml(c.name)}')">
+                  <span>👥</span> View Class
+                </button>
+                <button class="btn-outline" style="flex: 1;" onclick="navigateTo('attendance', '${escapeHtml(c.name)}')">
+                  <span>📝</span> Attendance
+                </button>
+              </div>
+            </div>
           `;
   }).join('')}
       </div>
@@ -1051,10 +1127,14 @@ function renderMyClassView(t) {
     : '100.0';
   const totalAbsentDays = students.reduce((acc, s) => acc + Number(s.absent || 0), 0);
 
+  const canManageClass = currentUser.role === 'admin' ||
+    (currentUser.role === 'teacher' && (!currentUser.classMaster || currentUser.classMaster === targetClass.name));
+
   return `
     <div>
       <div style="font-size: 13.5px; color: #4b5563; margin-bottom: 14px;">
         Attendance register for <strong>${escapeHtml(targetClass.name)}</strong> (${currentUser.departmentId === 'energy' ? 'Renewable Energy' : 'Agriculture'}).
+        ${currentUser.classMaster === targetClass.name ? '<span class="count-pill" style="background:#fef3c7;color:#92400e;font-weight:700;margin-left:8px;">👑 Your Form Master Class</span>' : ''}
       </div>
 
       <!-- Sub Navigation Tabs -->
@@ -1069,9 +1149,16 @@ function renderMyClassView(t) {
           </button>
         </div>
 
-        <button class="btn-blue" onclick="navigateTo('attendance', '${escapeHtml(targetClass.name)}')">
-          <span>📝</span> Take / correct attendance
-        </button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          ${canManageClass ? `
+            <button class="btn-blue" style="background-color: #047857;" onclick="openRegisterModal('${escapeHtml(targetClass.id)}')">
+              <span>➕</span> Register Student
+            </button>
+          ` : ''}
+          <button class="btn-blue" onclick="navigateTo('attendance', '${escapeHtml(targetClass.name)}')">
+            <span>📝</span> Take / correct attendance
+          </button>
+        </div>
       </div>
 
       <!-- Tab Content -->
@@ -1180,10 +1267,13 @@ function renderMyClassView(t) {
               <th>Attendance</th>
               <th>Guardian</th>
               <th>Phone</th>
+              ${canManageClass ? '<th style="text-align: right; padding-right: 14px;">Actions</th>' : ''}
             </tr>
           </thead>
           <tbody>
-            ${filtered.map((s, idx) => {
+            ${filtered.length === 0 ? `
+              <tr><td colspan="${canManageClass ? 10 : 9}" style="text-align: center; padding: 32px; color: #94a3b8;">No students registered in ${escapeHtml(targetClass.name)} yet.</td></tr>
+            ` : filtered.map((s, idx) => {
               let pct = parseFloat(s.attendance || '100%');
               let badgeClass = pct >= 85 ? 'pct-100' : pct >= 60 ? 'pct-mid' : 'pct-low';
               return `
@@ -1197,6 +1287,14 @@ function renderMyClassView(t) {
                   <td><span class="pct-badge ${badgeClass}">${escapeHtml(s.attendance || '100%')}</span></td>
                   <td style="text-transform: capitalize;">${escapeHtml(s.guardian || '-')}</td>
                   <td>${escapeHtml(s.phone || '-')}</td>
+                  ${canManageClass ? `
+                    <td style="text-align: right; padding-right: 12px;">
+                      <div style="display: inline-flex; gap: 4px;">
+                        <button class="action-btn edit" title="Edit Student" onclick="openEditModal(${s.id})">✏️</button>
+                        <button class="action-btn delete" title="Remove Student" onclick="openDeleteModal(${s.id})">🗑️</button>
+                      </div>
+                    </td>
+                  ` : ''}
                 </tr>
               `;
             }).join('')}
@@ -1525,11 +1623,11 @@ function renderAttendanceView(t) {
       </div>
 
       <!-- Header & Bulk Action Buttons -->
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+      <div class="attendance-header-row">
         <h3 style="font-size: 17px; font-weight: 700; color: #111827;">
           ${escapeHtml(appState.selectedClass)} · ${escapeHtml(appState.selectedPeriod)} · ${escapeHtml(appState.selectedDate)}
         </h3>
-        <div style="display: flex; gap: 8px;">
+        <div class="attendance-bulk-actions">
           <button class="btn-outline" style="border-color: #a7f3d0; color: #065f46; background: #ecfdf5;" onclick="markAll('present')">
             ✓ ${t.allPresent}
           </button>
@@ -1729,7 +1827,7 @@ function renderAdminDashboardView(t) {
       </div>
 
       <!-- Stat Cards -->
-      <div class="stat-cards-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 24px;">
+      <div class="stat-cards-grid stat-cards-grid-4" style="margin-bottom: 24px;">
         <div class="stat-card" onclick="navigateTo('admin-students')" style="cursor: pointer;">
           <div class="stat-card-header">
             <span>Enrolled Students</span>
@@ -1764,14 +1862,14 @@ function renderAdminDashboardView(t) {
             <span>Form Master Roles</span>
             <span class="stat-card-icon">↗</span>
           </div>
-          <div class="stat-card-value" style="color: #d97706;">${deptClasses.length}</div>
+          <div class="stat-card-value" style="color: #d97706;">${deptClasses.filter(c => c.formMaster && c.formMaster !== 'None' && c.formMaster !== 'Pending Assignment').length} / ${deptClasses.length}</div>
           <div style="font-size: 11.5px; color: #d97706; font-weight: 600; margin-top: 6px;">Assigned to Classes</div>
         </div>
       </div>
 
       <!-- Classes in Department -->
       <div class="section-title">Department Classes & Form Masters</div>
-      <div class="classes-grid" style="grid-template-columns: repeat(${deptClasses.length}, 1fr); margin-bottom: 24px;">
+      <div class="classes-grid classes-grid-auto" style="margin-bottom: 24px;">
         ${deptClasses.map(c => {
     const count = (appState.students[c.id] || []).length;
     return `
@@ -2113,6 +2211,9 @@ function renderDeleteTeacherModal(t) {
 function renderRegisterStudentModal(t) {
   const isEnergy = currentUser.departmentId === 'energy';
   const deptClasses = getDepartmentClasses();
+  const preferredClassId = appState.registerDefaultClassId ||
+    (currentUser.classMaster && (deptClasses.find(c => c.name === currentUser.classMaster) || {}).id) ||
+    (deptClasses[0] && deptClasses[0].id) || '';
 
   return `
     <div class="modal-backdrop" onclick="closeModals(event)">
@@ -2137,7 +2238,7 @@ function renderRegisterStudentModal(t) {
                 <label class="form-label">Assign Class *</label>
                 <select id="regClass" class="form-control" required>
                   ${deptClasses.map(c => `
-                    <option value="${c.id}">${c.name}</option>
+                    <option value="${c.id}" ${c.id === preferredClassId ? 'selected' : ''}>${escapeHtml(c.name)} (${(appState.students[c.id] || []).length} students)</option>
                   `).join('')}
                 </select>
               
@@ -2465,7 +2566,19 @@ async function confirmDeleteTeacher() {
   }
 }
 
-function openRegisterModal() {
+function openRegisterModal(defaultClassId = '') {
+  const deptClasses = getDepartmentClasses();
+  if (defaultClassId) {
+    appState.registerDefaultClassId = defaultClassId;
+  } else if (appState.view === 'my-class' || appState.view === 'attendance') {
+    const matched = deptClasses.find(c => c.name === appState.selectedClass || c.id === appState.selectedClass);
+    appState.registerDefaultClassId = matched ? matched.id : '';
+  } else if (appState.view === 'admin-students' && appState.activeClassFilter !== 'ALL') {
+    const matched = deptClasses.find(c => c.name === appState.activeClassFilter || c.id === appState.activeClassFilter);
+    appState.registerDefaultClassId = matched ? matched.id : '';
+  } else {
+    appState.registerDefaultClassId = '';
+  }
   appState.showRegisterModal = true;
   renderApp();
 }
@@ -2532,10 +2645,14 @@ async function handleRegisterSubmit(e) {
       } else {
         await loadServerData();
       }
+      const regClassObj = getDepartmentClasses().find(c => c.id === classId || c.name === classId);
+      if (regClassObj && (appState.view === 'my-class' || appState.view === 'attendance')) {
+        appState.selectedClass = regClassObj.name;
+      }
       appState.activeClassFilter = 'ALL';
       appState.searchQuery = '';
       closeModals();
-      showToast(`Student ${name} successfully registered!`);
+      showToast(`Student ${name} registered to ${regClassObj ? regClassObj.name : classId}!`);
     } else {
       const errData = await res.json().catch(() => ({}));
       showToast(`Error registering student (${res.status}: ${errData.error || res.statusText || 'Failed'}).`);
@@ -2759,4 +2876,11 @@ function showToast(msg) {
 }
 
 // Start
-window.addEventListener('DOMContentLoaded', initApp);
+window.addEventListener('DOMContentLoaded', () => {
+  initApp();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('Service worker registration skipped:', err);
+    });
+  }
+});
